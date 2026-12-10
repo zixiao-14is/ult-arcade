@@ -153,6 +153,13 @@
     for (let i = lv.zones.length - 1; i > 0; i--) if (y >= lv.zones[i].y0) return lv.zones[i];
     return lv.zones[0];
   }
+  // Gravity and wind come from the zone of the platform after the last one you stood on: the jump the tower was
+  // built for. Going by your height instead, a jump whose arc pokes into the next zone (say into Jupiter's heavy
+  // gravity and storms) would get physics it wasn't planned with. Scenery and zone names still go by height.
+  function physicsZone(lv, s) {
+    const next = s.from >= 0 ? lv.plats[Math.min(lv.plats.length - 1, s.from + 1)] : null;
+    return next ? lv.zones[next.zone] : zoneAt(lv, s.y);
+  }
   function windAt(z, t) { return z.wind ? z.wind.amp * Math.sin(2 * Math.PI * t / z.wind.period) : 0; }
 
   // crumbling platforms: s.cr[i] is when the player first stood on it
@@ -166,7 +173,7 @@
 
   function newState() {
     return { x: 100, y: 0, vx: 0, vy: 0, on: 0, face: 1, t: 0, coyote: 0, buffer: 0, cuttable: false, cr: {},
-      lastGroundY: 0, best: 0, falls: 0, won: false, touch: -1, drop: 0, jumped: false, cp: -1, respawned: false };
+      lastGroundY: 0, best: 0, falls: 0, won: false, touch: -1, drop: 0, jumped: false, cp: -1, respawned: false, from: 0 };
   }
   function cloneState(s) { return { ...s, cr: { ...s.cr } }; }
 
@@ -177,7 +184,8 @@
   function step(s, lv, dt, left, right, held, pressed) {
     const P = PHYS, plats = lv.plats;
     s.t += dt; s.touch = -1; s.drop = 0; s.jumped = false; s.respawned = false;
-    const z = zoneAt(lv, s.y), g = P.gravity * (z.g || 1);
+    if (s.on >= 0) s.from = s.on;   // the platform you're on is the one you'll jump from
+    const z = physicsZone(lv, s), g = P.gravity * (z.g || 1);
 
     if (s.on >= 0) {   // ride whatever you're standing on, unless it just crumbled away
       const p = plats[s.on];
@@ -216,7 +224,7 @@
     if (s.cp >= 0 && s.on < 0 && s.y < plats[s.cp].y - 48) {
       const c = plats[s.cp];
       s.x = c.x + c.w / 2 - PW / 2; s.y = c.y; s.vx = 0; s.vy = 0; s.on = s.cp;
-      s.falls++; s.lastGroundY = c.y; s.respawned = true;
+      s.falls++; s.lastGroundY = c.y; s.respawned = true; s.from = s.cp;
     }
   }
 
@@ -236,7 +244,7 @@
     }
     if (hit < 0) return;
     const p = plats[hit];
-    s.y = top; s.touch = hit; s.cuttable = false;
+    s.y = top; s.touch = hit; s.cuttable = false; s.from = hit;
     const fell = s.lastGroundY - s.y;
     if (fell > P.fallMin) { s.falls++; s.drop = fell; }
     s.lastGroundY = s.y;
@@ -249,6 +257,6 @@
   }
 
   const LEVEL = buildLevel();
-  root.OnlyUp = { WORLD_W, PW, PH, STEP, PHYS, LEVEL, rng, newState, cloneState, step, isGone, platX, platY, zoneAt, windAt };
+  root.OnlyUp = { WORLD_W, PW, PH, STEP, PHYS, LEVEL, rng, newState, cloneState, step, isGone, platX, platY, zoneAt, physicsZone, windAt };
   if (typeof module !== 'undefined') module.exports = root.OnlyUp;
 })(typeof window !== 'undefined' ? window : globalThis);

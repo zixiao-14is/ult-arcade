@@ -1,6 +1,6 @@
 // Only Up: low-res canvas drawing, input, sound, saving. Physics and the level live in engine.js (OnlyUp).
 (function () {
-  const { WORLD_W, PW, PH, STEP, LEVEL, newState, step, isGone, platX, platY, zoneAt, windAt } = OnlyUp;
+  const { WORLD_W, PW, PH, STEP, LEVEL, newState, step, isGone, platX, platY, zoneAt, physicsZone, windAt } = OnlyUp;
   const plats = LEVEL.plats, zones = LEVEL.zones;
   const inFrame = window.parent !== window;
   const TOUCH = matchMedia('(pointer: coarse)').matches;   // phones: touch signs and buttons, and the launcher's back button pauses
@@ -663,7 +663,7 @@
     for (let k = k0; k <= k1; k++) for (const i of LEVEL.buckets[k] || []) if (drawnAt[i] !== drawStamp) { drawnAt[i] = drawStamp; drawPlatform(plats[i], i); }
     drawNotes();
     drawReplica();
-    drawWind(z);
+    drawWind(physicsZone(LEVEL, s));   // the wind that's actually pushing you
     for (const p of parts) { g.fillStyle = p.c; g.fillRect(Math.round(p.x) + ox, sy(p.y), 1, 1); }
     // round relative to a moving platform, so the player doesn't jitter against it
     const under = s.on >= 0 && plats[s.on].move ? platX(plats[s.on], rt) : 0;
