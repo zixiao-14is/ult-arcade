@@ -93,7 +93,7 @@
         <thead><tr>
           <th data-k="id">Player</th><th data-k="ban">Ban</th><th data-k="device">Device</th><th data-k="first">First seen</th><th data-k="last">Last seen</th>
           <th data-k="visits">Visits</th><th data-k="time">Time played</th><th data-k="pulse">Pulse Runner best % (levels 1–7)</th>
-          <th data-k="tries">Tries</th><th data-k="ttt">Tic-Tac-Toe Elo</th><th data-k="snake">Snake</th><th data-k="onlyup">Only Up</th><th data-k="pebble">Pebble</th><th data-k="cheats">Cheats</th>
+          <th data-k="tries">Tries</th><th data-k="ttt">Tic-Tac-Toe Elo</th><th data-k="snake">Snake</th><th data-k="onlyup">Only Up (50 km)</th><th data-k="pebble">Pebble</th><th data-k="cheats">Cheats</th>
         </tr></thead>
         <tbody id="rows"></tbody>
       </table></div>
@@ -197,7 +197,7 @@
     id: v => v.name ? v.name.toLowerCase() : '~' + String(v.id).padStart(9, '0'), ban: v => v.ban ? (v.ban.kind === 'perm' ? 2 : 1) : 0,
     device: v => v.device || '', first: v => v.first || 0, last: v => v.last || 0, visits: v => v.visits || 0,
     time: played, pulse: pulseSum, tries, snake: v => +(st(v).snake || {}).best || 0,
-    onlyup: v => +(st(v).onlyup || {}).bestTime || 1e9, pebble: v => { const b = (st(v).pebble || {}).best; return b ? b.left : 99; }, cheats: v => cheatList(v).length, ttt: v => v.ttt ? v.ttt.elo : 0,
+    onlyup: v => +(st(v).onlyup || {}).best50 || 1e9, pebble: v => { const b = (st(v).pebble || {}).best; return b ? b.left : 99; }, cheats: v => cheatList(v).length, ttt: v => v.ttt ? v.ttt.elo : 0,
   };
 
   async function api(path, opts) {
@@ -250,7 +250,7 @@
       const row = `<tr class="v" data-id="${esc(v.id)}"><td>${isLive(v) ? '<span class="dot" title="on the site now"></span>' : ''}${who(v)}</td><td>${ban}</td><td>${esc(v.device || '–')}</td><td>${esc(ago(v.first))}</td>` +
         `<td class="${isLive(v) ? 'on' : ''}">${esc(isLive(v) ? 'now' : ago(v.last))}</td><td class="num">${esc(v.visits || 0)}</td><td class="num">${esc(dur(played(v)))}</td>` +
         `<td>${lv}</td><td class="num">${esc(tries(v))}</td><td class="num" title="won / drawn / lost">${v.ttt ? esc(v.ttt.elo) + ' <span class="note">' + esc(v.ttt.w + '/' + v.ttt.d + '/' + v.ttt.l) + '</span>' : '–'}</td><td class="num">${esc(+(s.snake || {}).best || 0)}</td>` +
-        `<td>${esc(clock((s.onlyup || {}).bestTime))}</td><td>${pb ? esc(pb.left + ' left' + (pb.perfect ? ' (perfect)' : '')) : '–'}</td><td>${cl.length ? `<span class="cheat">${esc(cl.join(', '))}</span>` : '–'}</td></tr>`;
+        `<td>${esc(clock((s.onlyup || {}).best50))}</td><td>${pb ? esc(pb.left + ' left' + (pb.perfect ? ' (perfect)' : '')) : '–'}</td><td>${cl.length ? `<span class="cheat">${esc(cl.join(', '))}</span>` : '–'}</td></tr>`;
       const detail = openId === v.id ? `<tr><td colspan="14"><pre>${esc(JSON.stringify(v, (k, x) => (k === 'first' || k === 'last' || k === 't' || k === 'at' || k === 'until' || k === 'account') && x ? new Date(x).toISOString() : x, 2))}</pre></td></tr>` : '';
       return row + detail;
     }).join('') || '<tr><td colspan="14" class="note">No visitors yet.</td></tr>';
@@ -328,7 +328,7 @@
   $('unlock').addEventListener('click', () => { msg(put('pulse:best', LEVELS.map(() => 100)) ? 'Every Pulse Runner level now shows 100%.' : 'Could not save.'); });
   $('reset').addEventListener('click', () => {
     if (!confirm('Reset all game scores saved in this browser? This cannot be undone.')) return;
-    for (const k of ['pulse:best', 'pulse:bestP', 'pulse:tries', 'snake:best', 'snake:leaderboard', 'onlyup:bestTime', 'pebble:best']) { try { localStorage.removeItem(k); } catch {} }
+    for (const k of ['pulse:best', 'pulse:bestP', 'pulse:tries', 'snake:best', 'snake:leaderboard', 'onlyup:bestTime', 'onlyup:best50', 'pebble:best']) { try { localStorage.removeItem(k); } catch {} }
     msg('Scores reset on this device.');
   });
 

@@ -31,8 +31,25 @@
     { name: 'THE RUINS', mat: 'stone', steps: 50, ledge: 90, w: [16, 26], d: [0.5, 0.68], rise: [20, 32], crumble: 0.4 },
     { name: 'FROSTLINE', mat: 'snow', steps: 55, ledge: 90, w: [22, 32], d: [0.5, 0.66], rise: [18, 30], ice: 0.55 },
     { name: 'THE STORM', mat: 'iron', steps: 60, ledge: 80, w: [14, 22], d: [0.48, 0.66], rise: [20, 34], move: 0.2, wind: { amp: 34, period: 5.5 } },
-    { name: 'ORBIT', mat: 'rock', steps: 60, ledge: 70, w: [12, 16], d: [0.64, 0.8], rise: [30, 56], g: 0.6, move: 0.3, crumble: 0.2 },
+    { name: 'ORBIT', mat: 'rock', steps: 60, ledge: 70, w: [12, 16], d: [0.64, 0.8], rise: [30, 56], g: 0.6, move: 0.3, crumble: 0.2, cp: true },
+    // Past Earth: out through the solar system, then 17.5 km of empty space up to Phoenix A, at 50 km.
+    // These go up to a height (to, in metres) instead of a number of steps. cp: the zone's first ledge is a
+    // checkpoint. ice, crumble and spring are picked in that order from one roll, so ice includes crumble's share.
+    { name: 'THE MOON', mat: 'moon', to: 4700, ledge: 70, w: [14, 22], d: [0.55, 0.72], rise: [24, 50], g: 0.5, crumble: 0.25, cp: true },
+    { name: 'MARS', mat: 'mars', to: 7700, ledge: 70, w: [14, 22], d: [0.52, 0.7], rise: [20, 40], g: 0.7, crumble: 0.15, wind: { amp: 28, period: 6 }, cp: true },
+    { name: 'ASTEROID BELT', mat: 'asteroid', to: 10700, ledge: 70, w: [12, 20], d: [0.5, 0.7], rise: [22, 44], g: 0.6, move: 0.45, cp: true },
+    { name: 'JUPITER', mat: 'jupiter', to: 13700, ledge: 80, w: [16, 24], d: [0.5, 0.66], rise: [14, 28], g: 1.25, wind: { amp: 36, period: 4.5 }, cp: true },
+    { name: 'SATURN', mat: 'saturn', to: 16700, ledge: 70, w: [14, 24], d: [0.52, 0.7], rise: [18, 36], g: 0.9, ice: 0.5, cp: true },
+    { name: 'URANUS', mat: 'uranus', to: 19700, ledge: 70, w: [14, 22], d: [0.52, 0.7], rise: [20, 38], g: 0.85, ice: 0.4, move: 0.3, cp: true },
+    { name: 'NEPTUNE', mat: 'neptune', to: 22700, ledge: 70, w: [14, 22], d: [0.52, 0.7], rise: [20, 36], g: 0.9, ice: 0.3, wind: { amp: 42, period: 4 }, cp: true },
+    { name: 'PLUTO', mat: 'pluto', to: 25700, ledge: 60, w: [12, 20], d: [0.56, 0.74], rise: [24, 48], g: 0.45, crumble: 0.3, ice: 0.5, cp: true },
+    { name: 'KUIPER BELT', mat: 'kuiper', to: 28700, ledge: 60, w: [12, 18], d: [0.56, 0.74], rise: [24, 48], g: 0.5, move: 0.4, crumble: 0.25, cp: true },
+    { name: 'OORT CLOUD', mat: 'oort', to: 32500, ledge: 60, w: [12, 18], d: [0.58, 0.75], rise: [24, 50], g: 0.45, move: 0.35, ice: 0.3, spring: 0.05, cp: true },
+    // empty space is one place with a checkpoint every 3.5 km (the name only shows once)
+    ...[36000, 39500, 43000, 46500, 50000].map(to => (
+      { name: 'EMPTY SPACE', mat: 'void', to, ledge: 60, w: [12, 16], d: [0.58, 0.76], rise: [28, 56], g: 0.4, move: 0.3, crumble: 0.2, cp: true })),
   ];
+  const EMPTY_FROM = 32500 * 8, EMPTY_TO = 50000 * 8;   // px
 
   function rng(seed) {   // mulberry32
     return () => {
@@ -68,6 +85,7 @@
         x = right - w;
       }
       cur = { x, y: cur.y + rise, w, type: 'normal', mat: z.mat, zone: zi };
+      if (z.cp && !z.cpAt) { cur.cp = true; z.cpAt = plats.length; }
       plats.push(cur);
       side = -side;
     }
@@ -94,8 +112,8 @@
 
     ZONES.forEach((z, zi) => {
       z.y0 = cur.y;
-      const steps = Math.round(z.steps * LENGTH);
-      for (let i = 0; i < steps; i++) {
+      const steps = z.to ? Infinity : Math.round(z.steps * LENGTH);
+      for (let i = 0; i < steps && !(z.to && cur.y >= z.to * 8 && !cur.move && cur.type !== 'spring'); i++) {
         const afterSpring = cur.type === 'spring', r = rnd();
         if (i % LEDGE_EVERY === 0 && (i > 0 || zi > 0) && !afterSpring && !cur.move) { ledge(z, zi); continue; }
         // head across for the next ledge; before that, wander
@@ -116,6 +134,8 @@
     });
     const last = ZONES[ZONES.length - 1];
     place(last, ZONES.length - 1, 'goal', 64, 30, PHYS.jumpV, false);
+    // a checkpoint is a ledge, which always comes first in a zone; make sure every zone that wants one got one
+    ZONES.forEach(z => { if (z.cp && !z.cpAt) throw new Error('no checkpoint in ' + z.name); });
 
     // Buckets by height, so collisions only look at the platforms nearby
     const buckets = {};
@@ -123,7 +143,7 @@
       const ay = p.move ? p.move.ay : 0;
       for (let k = bucket(p.y - ay); k <= bucket(p.y + ay); k++) (buckets[k] = buckets[k] || []).push(i);
     });
-    return { plats, zones: ZONES, buckets, top: cur.y };
+    return { plats, zones: ZONES, buckets, top: cur.y, emptyFrom: EMPTY_FROM, emptyTo: EMPTY_TO };
   }
   function bucket(y) { return Math.floor(y / 64); }
 
@@ -146,7 +166,7 @@
 
   function newState() {
     return { x: 100, y: 0, vx: 0, vy: 0, on: 0, face: 1, t: 0, coyote: 0, buffer: 0, cuttable: false, cr: {},
-      lastGroundY: 0, best: 0, falls: 0, won: false, touch: -1, drop: 0, jumped: false };
+      lastGroundY: 0, best: 0, falls: 0, won: false, touch: -1, drop: 0, jumped: false, cp: -1, respawned: false };
   }
   function cloneState(s) { return { ...s, cr: { ...s.cr } }; }
 
@@ -156,7 +176,7 @@
   // (0 if it wasn't a fall) and s.jumped whether you jumped.
   function step(s, lv, dt, left, right, held, pressed) {
     const P = PHYS, plats = lv.plats;
-    s.t += dt; s.touch = -1; s.drop = 0; s.jumped = false;
+    s.t += dt; s.touch = -1; s.drop = 0; s.jumped = false; s.respawned = false;
     const z = zoneAt(lv, s.y), g = P.gravity * (z.g || 1);
 
     if (s.on >= 0) {   // ride whatever you're standing on, unless it just crumbled away
@@ -192,6 +212,12 @@
       s.y += s.vy * dt;
       if (s.vy <= 0) land(s, lv, prev, dt);
     }
+    // Checkpoints: fall well below the last one you reached and you're put back on it (it still counts as a fall)
+    if (s.cp >= 0 && s.on < 0 && s.y < plats[s.cp].y - 48) {
+      const c = plats[s.cp];
+      s.x = c.x + c.w / 2 - PW / 2; s.y = c.y; s.vx = 0; s.vy = 0; s.on = s.cp;
+      s.falls++; s.lastGroundY = c.y; s.respawned = true;
+    }
   }
 
   function land(s, lv, prev, dt) {
@@ -215,6 +241,7 @@
     if (fell > P.fallMin) { s.falls++; s.drop = fell; }
     s.lastGroundY = s.y;
     if (s.y > s.best) s.best = s.y;
+    if (p.cp && !(s.cp >= 0 && plats[s.cp].y >= p.y)) s.cp = hit;
     if (p.type === 'spring') { s.vy = P.springV; return; }
     s.on = hit; s.vy = 0;
     if (p.type === 'crumble' && s.cr[hit] === undefined) s.cr[hit] = s.t;

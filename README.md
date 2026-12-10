@@ -15,7 +15,7 @@ There's also a GitHub Pages copy at https://zixiao-14is.github.io/ult-arcade/, p
 | Snake | Classic snake with a local top-10 leaderboard |
 | Tic-Tac-Toe | 2 players on one keyboard, a perfect minimax bot, or ranked online play with Elo (website only) |
 | Connect 4 | The classic 7×6 board game, 2 players on one keyboard |
-| Only Up | Retro climbing game with no checkpoints, about 30 minutes to the top |
+| Only Up | Retro climbing game: a 50 km climb from a city yard, out of the solar system and into empty space, to the black hole Phoenix A |
 | Pebble Solitaire | The classic 33-hole cross board puzzle: jump pebbles until one is left |
 
 Plain HTML, CSS and JavaScript. No build step, no dependencies, nothing to install. It runs straight from disk or a USB stick.
@@ -281,7 +281,7 @@ The score (red wins, draws, yellow wins) is kept until you go back to the menu.
 
 ## Only Up
 
-The only point of the game is to go up. There's no menu and no difficulty setting: it loads straight onto the ground and you start climbing a 1,700 m tower of 488 platforms. There are no checkpoints, so a missed jump drops you until something catches you, and you climb that part again.
+The only point of the game is to go up. There's no menu and no difficulty setting: it loads straight onto the ground and you start climbing a 50 km tower of 11,723 platforms. There are no checkpoints for the first 1,300 m, so a missed jump drops you until something catches you, and you climb that part again. From Orbit on, every zone starts with a **checkpoint** (a beacon that turns green when you reach it): fall more than 6 m below your last one and you're put back on it.
 
 | Input | Action |
 | --- | --- |
@@ -303,9 +303,26 @@ The game always fills the window. The tower stays the same width on every screen
 | The Ruins | Crumbling stone: it goes 1 second after you land and returns 4 seconds later |
 | Frostline | Ice: you keep sliding, so hold the opposite way to stop |
 | The Storm | Wind pushes you while you're in the air, changing direction every few seconds |
-| Orbit | Low gravity, tiny platforms and the longest jumps |
+| Orbit | Low gravity, tiny platforms and the longest jumps. Earth below. First checkpoint |
+| The Moon | Very low gravity and crumbling moon rock |
+| Mars | Dust storms (wind) |
+| Asteroid Belt | Lots of moving rocks |
+| Jupiter | Strong gravity (short jumps) and storms |
+| Saturn | Icy ring rock |
+| Uranus | Ice and moving platforms |
+| Neptune | Ice and the strongest wind |
+| Pluto | Low gravity, ice and crumbling rock |
+| Kuiper Belt | Moving and crumbling rock |
+| Oort Cloud | The edge of the solar system: moving ice and springs |
+| Empty Space | 17.5 km of almost nothing, with a checkpoint every 3.5 km. A quarter of the way in, someone who looks just like you watches from outside the wall, then drifts off to the right and comes apart, the way you will at the end |
 
-Your climb is saved exactly where you are about once a second and when you leave, even mid-fall, so closing the game can't undo a fall. It's saved in `localStorage` under `onlyup:save`, with your fastest finish in `onlyup:bestTime`.
+Each zone past Earth is 3 to 3.8 km, and its planet drifts past in the background. At 50 km is **Phoenix A**, a supermassive black hole you can see growing for the last 600 m. Land on the last platform and it pulls you in, through a wormhole, and out into empty space: you watch yourself from outside the wall for 30 seconds, drifting right until you come apart, then the credits roll.
+
+Someone climbed this before you. Their signs hang over the platforms on the way up, getting lonelier as they go, starting with a warning that flickers in the Storm. The replica in empty space is them, and the last sign is waiting on the top platform. While you float at the end, one line types itself out, and a soft falling note plays as you fade. The signs are `NOTES` in `games/only-up/game.js`: change a height or a line there.
+
+How long it takes: roughly 5 to 7 hours for a speedrunner, and 20 to 40 hours, over many sittings, for most players.
+
+Your climb is saved exactly where you are about once a second and when you leave, even mid-fall, so closing the game can't undo a fall. It's saved in `localStorage` under `onlyup:save`, with your fastest finish in `onlyup:best50` (`onlyup:bestTime` is the old 1.7 km tower's). `node games/only-up/pace.js route` checks that every jump on the route can be made.
 
 ### Changing the level
 

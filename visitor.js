@@ -45,7 +45,7 @@
       play: get('ult:play') || {},   // per game: how often opened and seconds played
       pulse: { best: get('pulse:best') || [], practice: get('pulse:bestP') || [], tries: get('pulse:tries') || [] },
       snake: { best: get('snake:best') || 0, leaderboard: (get('snake:leaderboard') || []).slice(0, 10) },
-      onlyup: { bestTime: get('onlyup:bestTime') || 0, climbing: !!get('onlyup:save') },
+      onlyup: { bestTime: get('onlyup:bestTime') || 0, best50: get('onlyup:best50') || 0, climbing: !!get('onlyup:save') },
       pebble: { best: get('pebble:best') || null },
       cheats: get('ult:cheats') || null,
     };
@@ -57,6 +57,7 @@
     if (s.pulse) { set('pulse:best', s.pulse.best || []); set('pulse:bestP', s.pulse.practice || []); set('pulse:tries', s.pulse.tries || []); }
     if (s.snake) { set('snake:best', s.snake.best || 0); set('snake:leaderboard', s.snake.leaderboard || []); }
     if (s.onlyup && s.onlyup.bestTime) set('onlyup:bestTime', s.onlyup.bestTime);
+    if (s.onlyup && s.onlyup.best50) set('onlyup:best50', s.onlyup.best50);
     if (s.pebble && s.pebble.best) set('pebble:best', s.pebble.best);
   }
   const device = () => root.Capacitor ? 'android app' : matchMedia('(pointer: coarse)').matches ? 'phone/tablet' : 'computer';

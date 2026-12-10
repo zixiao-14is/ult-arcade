@@ -200,6 +200,7 @@ module.exports = { SKILLS, gauss, makeExec, act, planFrom, play };
 if (require.main === module) {
   const runs = +process.argv[2] || 12;
   if (checkRoute()) process.exitCode = 1;
+  if (process.argv[2] === 'route') return;   // node pace.js route: only prove every jump can be made
   for (const [name, skill] of Object.entries(SKILLS)) {
     const res = [];
     for (let i = 0; i < runs; i++) res.push(play(skill, 1000 + i * 37, 4 * 3600));

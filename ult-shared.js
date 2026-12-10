@@ -95,6 +95,8 @@
       .filter(e => { if (!e || typeof e !== 'object') return false; const k = e.time + '|' + e.score; if (seen.has(k)) return false; seen.add(k); return true; })
       .sort((x, y) => num(y.score) - num(x.score)).slice(0, 10);
     const times = [num(oa.bestTime), num(ob.bestTime)].filter(t => t > 0);
+    // the 50 km tower (December 2026) has its own best time; bestTime is the old 1.7 km tower's
+    const t50 = [num(oa.best50), num(ob.best50)].filter(x => x > 0);
     const rank = r => (r && typeof r === 'object' ? num(r.left) * 2 - (r.perfect ? 1 : 0) : Infinity);
     const pebA = (a.pebble || {}).best || null, pebB = (b.pebble || {}).best || null;
     return {
@@ -102,7 +104,7 @@
       play,
       pulse: { best: maxList(pa.best, pb.best), practice: maxList(pa.practice, pb.practice), tries: maxList(pa.tries, pb.tries) },
       snake: { best: Math.max(num(sa.best), num(sb.best)), leaderboard: board },
-      onlyup: { bestTime: times.length ? Math.min(...times) : 0, climbing: !!(ob.climbing || oa.climbing) },
+      onlyup: { bestTime: times.length ? Math.min(...times) : 0, best50: t50.length ? Math.min(...t50) : 0, climbing: !!(ob.climbing || oa.climbing) },
       pebble: { best: rank(pebB) < rank(pebA) ? pebB : pebA },
       cheats: b.cheats !== undefined ? b.cheats : a.cheats || null,
     };
