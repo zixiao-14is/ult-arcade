@@ -175,6 +175,7 @@
     busy(form, false);
     if (r.status === 403 && r.data.ban) return showBan(r.data.ban, r.data.name);
     if (r.status !== 200) return error(form, r.data.error || 'Something went wrong. Try again.');
+    if (r.data.admin) return adminDone(name, pass);
     await remember(r.data.name, pass);
     const me = V.me();
     if (me && !me.name) set('ult:guest', me);   // this device's guest ID, to go back to after logging out
@@ -183,6 +184,20 @@
     V.switchTo({ id: r.data.id, token: r.data.token, name: r.data.name });
     V.send(true);
     done(`Hi again, ${r.data.name}!`, 'You are logged in. Your best scores from this device and your account are both kept.');
+  }
+
+  // the admin logged in: the admin cookie is set (on the website), so the admin page opens already logged in.
+  // The Android app runs on its own address, which can't hold the website's cookie: there the page asks again.
+  async function adminDone(name, pass) {
+    await remember(name, pass);
+    const url = (root.Capacitor ? 'https://ult-arcade.vercel.app' : '') + '/admin';
+    box.innerHTML = `<div class="box"><h2>ADMIN</h2>
+      <p class="sub" style="font-size:13px">You're logged in as the admin${root.Capacitor ? '. The admin page opens in your browser; log in there too.' : ' for 12 hours. You still play as yourself.'}</p>
+      <button class="go" type="button" data-admin>OPEN ADMIN PANEL</button>
+      <button class="plain" type="button" data-close>BACK TO THE ARCADE</button></div>`;
+    box.querySelector('[data-admin]').addEventListener('click', () => { if (root.Capacitor) root.open(url, '_system'); else location.href = url; });
+    box.querySelector('[data-close]').addEventListener('click', close);
+    box.querySelector('[data-admin]').focus();
   }
 
   async function logOut() {

@@ -8,9 +8,13 @@
 //       arcade can bring the scores to this device too.
 //   do: 'logout'   { token }              -> { ok }    forgets that token on the server
 //
+// Logging in with the admin username and password (the Vercel settings, see _lib.js) works here too: it answers
+// { admin: true } and sets the same admin cookie as /admin's own log-in, so the arcade can open the admin page
+// already logged in. It doesn't change who you play as.
+//
 // A banned account gets 403 { error, ban } instead. Usernames are checked by ult-shared.js (no spaces, no bad words)
 // and are unique however they're capitalised. Passwords: 6 to 72 characters, stored only as a scrypt hash.
-const { redis, sha, body, send, cors, tooMany, newPassword, passwordOk, validToken, newToken, banOf } = require('./_lib');
+const { redis, sha, body, send, cors, tooMany, newPassword, passwordOk, validToken, newToken, banOf, checkLogin, adminReady, sessionCookie } = require('./_lib');
 const { checkName } = require('../ult-shared.js');
 
 const fail = (status, message, extra) => { throw Object.assign(new Error(message), { status, extra }); };
@@ -43,6 +47,11 @@ async function register(req, b) {
 async function login(req, b) {
   if (await tooMany(req, 'signin', 10, 900)) fail(429, 'Too many tries. Wait 15 minutes.');
   if (typeof b.name !== 'string' || typeof b.pass !== 'string' || b.name.length > 40 || b.pass.length > 200) fail(401, 'Wrong username or password.');
+  const adminName = process.env.ADMIN_USER || 'admin';
+  if (b.name.toLowerCase() === adminName.toLowerCase()) {   // the admin (no player account can have this name)
+    if (!adminReady() || !checkLogin(adminName, b.pass)) fail(401, 'Wrong username or password.');
+    return { admin: true, headers: { 'set-cookie': sessionCookie() } };
+  }
   const [raw] = await redis(['GET', 'ult:user:' + b.name.toLowerCase()]);
   const user = json(raw);
   if (!user || !(await passwordOk(user, b.pass))) fail(401, 'Wrong username or password.');
@@ -71,7 +80,8 @@ module.exports = async (req, res) => {
     const b = await body(req, 2000);
     const out = b.do === 'register' ? await register(req, b) : b.do === 'login' ? await login(req, b)
       : b.do === 'logout' ? await logout(b) : fail(400, 'Unknown request.');
-    send(res, 200, out);
+    const { headers, ...data } = out;
+    send(res, 200, data, headers);
   } catch (e) {
     send(res, e.status || 500, { error: e.message, ...(e.extra || {}) });
   }
