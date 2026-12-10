@@ -499,7 +499,7 @@ Until a player has an account, a window opens once per visit with three choices:
 | Game | Cheat |
 | --- | --- |
 | Pulse Runner | **Invincible**: spikes and walls can't kill you. **Start at %**: every level starts that far in, reached by playing the bot's run. |
-| Only Up | **Fly**: hold jump to fly straight up, even in mid-air, through the platforms; let go to fall and land as normal. |
+| Only Up | **Fly**: hold jump to fly straight up, even in mid-air, through the platforms; let go to fall and land as normal. The longer you hold, the faster you go: 21 m/s at first, doubling every 1.5 seconds up to 750 m/s (the whole 50 km in about a minute). Letting go starts it slow again. |
 | Snake | **Can't die**: go straight through yourself. **Slow motion**: half speed. |
 | Tic-Tac-Toe | **Easy bot**: the bot plays random moves. Never in online games. |
 | Connect 4 | **Undo**: `U` or `Backspace` (or tap the pink line at the bottom) takes back the last disc, as often as you like, even after a win. |

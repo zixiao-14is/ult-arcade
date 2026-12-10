@@ -7,7 +7,11 @@
   // Cheats, switched on in /admin for this device. fly: hold jump to fly up (even in mid-air), let go to come down.
   // A climb with a cheat on never saves a best time.
   const cheats = (() => { try { return JSON.parse(localStorage.getItem('ult:cheats')) || {}; } catch { return {}; } })();
-  const FLY = !!cheats.fly, FLY_UP = 170;   // px per second upward while jump is held
+  // Flying speeds up the longer jump is held: 170 px/s (21 m/s) at first, doubling every 1.5 s, up to 6,000 px/s
+  // (750 m/s), which is about a minute for the whole 50 km. Let go and it starts slow again.
+  const FLY = !!cheats.fly, FLY_UP = 170, FLY_MAX = 6000, FLY_DOUBLE = 1.5;
+  let flyHold = 0;
+  const flySpeed = () => Math.min(FLY_MAX, FLY_UP * 2 ** (flyHold / FLY_DOUBLE));
 
   // localStorage can throw (private mode, file:// in some browsers), so fall back to memory.
   const mem = {};
@@ -137,6 +141,7 @@
     const target = Math.max(-16, focus - VIEW_H * 0.35 - look) - padBottom();
     camF += (target - camF) * (1 - Math.exp(-dt * 6));
     camF = Math.min(camF, Math.max(-16, s.y - 20) - padBottom());   // a long fall must never outrun the screen
+    camF = Math.max(camF, s.y + PH + 40 - VIEW_H);   // nor fast flying (the fly cheat): keep the player on screen
     cam = Math.round(camF);
   }
   // This saves exactly where you are, even mid-fall, so reloading can't undo a fall (a checkpoint still catches it).
@@ -278,7 +283,8 @@
     const right = keys.ArrowRight || keys.KeyD || touching('right') || volRight;
     const held = keys.Space || keys.ArrowUp || keys.KeyW || touching('jump');
     // flying: off whatever you stand on and rising, as long as jump is held; gravity takes over again when you let go
-    if (FLY && held) { s.on = -1; s.vy = FLY_UP; s.cuttable = false; s.coyote = 0; s.buffer = 0; jumpLatch = false; }
+    if (FLY && held) { flyHold += STEP; s.on = -1; s.vy = flySpeed(); s.cuttable = false; s.coyote = 0; s.buffer = 0; jumpLatch = false; }
+    else flyHold = 0;
     const wasOn = s.on, vyBefore = s.vy;
     step(s, LEVEL, STEP, left, right, held, jumpLatch);
     jumpLatch = false;
@@ -589,7 +595,7 @@
     text(`BEST ${m(s.best)}M`, hx, row, C.gold, ui);
     text(mmss(s.t), VIEW_W - 12, 4, C.white, ui, 'right');
     text(`FALLS ${s.falls}`, VIEW_W - 12, row, s.falls ? C.red : C.dim, ui, 'right');
-    if (FLY) text('CHEATS ON: FLY', hx, row + 7 * ui, '#ff5ad1', ui);
+    if (FLY) text(flyHold > 0 ? `CHEATS ON: FLY ${Math.round(flySpeed() / 8)} M/S` : 'CHEATS ON: FLY', hx, row + 7 * ui, '#ff5ad1', ui);
     // how far up the tower you are, and your best
     const bx = VIEW_W - 6, by = 4, bh = VIEW_H - 8;
     g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(bx, by, 3, bh);
