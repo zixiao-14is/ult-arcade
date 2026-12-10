@@ -11,7 +11,8 @@
   const get = k => { try { const v = localStorage.getItem(k); return v == null ? null : JSON.parse(v); } catch { return null; } };
   const set = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const name = id => 'ULT #' + String(id).padStart(6, '0');
+  // a player's username, or their ULT ID if they play as a guest
+  const name = p => typeof p === 'object' ? (p.name || name(p.id)) : 'ULT #' + String(p).padStart(6, '0');
   const other = s => s === 'X' ? 'O' : 'X';
   const clock = ms => {
     ms = Math.max(0, ms);
@@ -108,7 +109,7 @@
     const r = await fetch('/api/visit', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ token, device: TOUCH ? 'phone/tablet' : 'computer' }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.id) throw new Error(j.error || 'Could not reach the server.');
-    me = { id: j.id, token: j.token }; set('ult:visitor', me);
+    me = { id: j.id, token: j.token, name: j.name || null }; set('ult:visitor', me);
     return me;
   }
   async function call(data, signal, retried) {
@@ -148,7 +149,7 @@
       const m = r.me;
       $('onl-info').textContent = r.game ? 'you have a game going · REJOIN' :
         `your Elo ${m.elo} · ${m.w} won · ${m.d} drawn · ${m.l} lost`;
-      $('onl-me').textContent = `${name(m.id)} · Elo ${m.elo}`;
+      $('onl-me').textContent = `${name(m)} · Elo ${m.elo}`;
     } catch { }
   }
 
@@ -156,7 +157,7 @@
     show('queue'); queuedAt = Date.now(); ticket = null;
     const my = run;
     try { await ensureMe(); } catch (e) { return err(e.message); }
-    $('onl-me').textContent = name(me.id);
+    $('onl-me').textContent = name(me);
     info();
     while (state === 'queue' && run === my) {
       ctrl = new AbortController();
@@ -220,7 +221,7 @@
   function playerRow(el, s) {
     const p = g.players[s], you = s === side;
     el.className = 'onl-plr ' + s + (g.status === 'play' && g.turn === s ? ' turn' : '');
-    el.querySelector('.who').textContent = `${s} · ${name(p.id)}${you ? ' (you)' : ''} · ${p.elo}`;
+    el.querySelector('.who').textContent = `${s} · ${name(p)}${you ? ' (you)' : ''} · ${p.elo}`;
   }
   function timeLeft(s) {
     let t = g.clock[s];

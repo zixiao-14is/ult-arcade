@@ -5,6 +5,9 @@
   const menu = $('menu'), game = $('game'), boardEl = $('board'), statusEl = $('status'), botinfo = $('botinfo');
   const BOT_DELAY = 380;   // ms, so the bot's reply doesn't feel instant and jarring
   const TOUCH = matchMedia('(pointer: coarse)').matches;   // phones: tap hints, and tap to play the next round
+  // Cheat, switched on in /admin for this device: the bot plays a random free square instead of its best move.
+  // Only against the bot on this page; online games (online.js) never use it.
+  const EASY = (() => { try { return !!(JSON.parse(localStorage.getItem('ult:cheats')) || {}).tttEasy; } catch { return false; } })();
 
   let mode = null, human = null;   // human: 'X' | 'O' vs the bot, null in 2-player
   let board, turn, over, overAt = 0, cursor = 4, botTimer = 0;
@@ -62,6 +65,11 @@
   }
   function botMove() {
     if (!botTurn()) return;
+    if (EASY) {
+      const free = board.map((c, i) => c ? -1 : i).filter(i => i >= 0);
+      botinfo.textContent = 'CHEATS ON: the bot plays random moves';
+      return place(free[Math.floor(Math.random() * free.length)]);
+    }
     const r = bestMove(board, turn);
     botinfo.textContent = `bot searched ${r.nodes.toLocaleString()} positions in ${r.ms.toFixed(1)} ms`;
     place(r.move);

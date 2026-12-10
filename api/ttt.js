@@ -1,7 +1,7 @@
 // POST /api/ttt  { token, do, ... }: online Tic-Tac-Toe with a queue and Elo ratings. Website only: the Android
 // app doesn't include it. `token` is the visitor's secret token from visitor.js, so a player is a visitor number.
 //
-//   do: 'me'                       -> { me: { id, elo, games, w, d, l }, game }   (game: the one you are playing, if any)
+//   do: 'me'                       -> { me: { id, name, elo, games, w, d, l }, game }   (name: username, for accounts)   (game: the one you are playing, if any)
 //       'queue'  { ticket? }       -> { state: 'waiting', ticket } or { state: 'game', game }   (waits up to 8 s)
 //       'leave'  { ticket }        -> { state: 'left' } or { state: 'game', game }  (paired just before leaving)
 //       'watch'  { id, v }         -> { game }   (waits up to 8 s for a newer version than v, or the game's end)
@@ -26,7 +26,7 @@
 //   ttt:active:<id>     the game that visitor is playing
 //   ttt:elo:<id>        that visitor's rating and record { elo, games, w, d, l }
 const crypto = require('crypto');
-const { redis, sha, body, send } = require('./_lib');
+const { redis, sha, body, send, banOf } = require('./_lib');
 
 const CLOCK = +process.env.TTT_CLOCK_MS || 3 * 60e3;   // each player's time for the whole game (tests shorten these)
 const FIRST = +process.env.TTT_FIRST_MS || 30e3;       // time for each side's first move before the game is aborted
@@ -47,6 +47,7 @@ async function who(token) {
   if (typeof token !== 'string' || !/^[\w-]{20,80}$/.test(token)) fail(401, 'No visitor token.');
   const [id] = await redis(['GET', 'ult:tok:' + sha(token)]);
   if (!id) fail(401, 'Unknown visitor.');
+  if (await banOf(id)) fail(403, 'You are banned.');
   return +id;
 }
 
@@ -142,10 +143,11 @@ async function update(id, change) {
 }
 
 async function create(a, b) {
-  const [rows] = await redis(['MGET', 'ttt:elo:' + a, 'ttt:elo:' + b]);
-  const [ra, rb] = rows.map(record);
+  const [rows, vs] = await redis(['MGET', 'ttt:elo:' + a, 'ttt:elo:' + b], ['MGET', 'ult:v:' + a, 'ult:v:' + b]);
+  const [ra, rb] = rows.map(record), [na, nb] = vs.map(v => (json(v) || {}).name || null);   // usernames, for accounts
   const aIsX = crypto.randomInt(2) === 0, now = Date.now();
-  const [X, O] = aIsX ? [{ id: a, elo: ra.elo }, { id: b, elo: rb.elo }] : [{ id: b, elo: rb.elo }, { id: a, elo: ra.elo }];
+  const pa = { id: a, elo: ra.elo, name: na }, pb = { id: b, elo: rb.elo, name: nb };
+  const [X, O] = aIsX ? [pa, pb] : [pb, pa];
   const g = {
     id: newId(9), v: 1, status: 'play', players: { X, O }, board: Array(9).fill(''), turn: 'X', moves: 0,
     clock: { X: CLOCK, O: CLOCK }, turnAt: now, start: now, first: FIRST, offer: null, offerMove: { X: -1, O: -1 }, result: null,
@@ -241,8 +243,8 @@ module.exports = async (req, res) => {
     let out;
     switch (b.do) {
       case 'me': {
-        const [raw] = await redis(['GET', 'ttt:elo:' + me]);
-        out = { me: { id: me, ...record(raw) }, game: await activeGame(me) };
+        const [raw, v] = await redis(['GET', 'ttt:elo:' + me], ['GET', 'ult:v:' + me]);
+        out = { me: { id: me, name: (json(v) || {}).name || null, ...record(raw) }, game: await activeGame(me) };
         break;
       }
       case 'queue': out = await queue(me, b, res); break;

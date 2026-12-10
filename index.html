@@ -36,7 +36,9 @@
 <iframe id="game" title="game" allow="autoplay; fullscreen"></iframe>
 
 <script src="launcher.js"></script>
+<script src="ult-shared.js"></script>
 <script src="visitor.js"></script>
+<script src="account.js"></script>
 <script src="fps.js"></script>
 <script>
 // The games, in the order the arcade shows them. file is the game's page inside games/;
@@ -84,7 +86,8 @@ addEventListener('message', e => { if (e.data === 'exit-game' && e.source === fr
 if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !window.Capacitor) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 ArcadeLauncher.start({ games: GAMES, open: openGame, close: closeGame, frame });
-Visitor.start();   // visitor number in the corner, stats for the admin page
+Account.start({ onBan: closeGame, gameOpen: () => !!onGameClosed });   // sign up / log in / guest window, ban screen
+Visitor.start();   // ULT ID or username in the corner, stats and live pings for the admin page
 FpsCounter.start(frame);   // computers only: frame rate in the top-right corner (F3), settings button top left
 </script>
 </body>

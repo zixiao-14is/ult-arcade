@@ -4,7 +4,11 @@
 // Redis (KV_REST_API_URL / KV_REST_API_TOKEN, or UPSTASH_REDIS_REST_URL / _TOKEN). Keys:
 //   ult:count            the last visitor number handed out
 //   ult:tok:<hash>       visitor number for a browser's secret token (only a hash of the token is stored)
-//   ult:v:<number>       that visitor: first and last visit, number of visits, device, game stats
+//   ult:v:<number>       that visitor: first and last visit, number of visits, device, game stats, and name (an account)
+//   ult:user:<name>      an account, by its username in lower case: { id, name, salt, hash, at }. The account IS that
+//                        visitor number: signing up keeps the number and its stats, and the name shows instead of it
+//   ult:ban:<number>     a ban: { kind: 'temp' | 'perm', until, reason, at }; a temporary one runs out by itself
+//   ult:seen:<number>    who is on the site right now: { t, game, device, name }, gone 75 s after the last ping
 // The admin password is the private Vercel setting ADMIN_PASSWORD (never in the code); the username is "admin"
 // unless ADMIN_USER says otherwise.
 const crypto = require('crypto');
@@ -172,4 +176,29 @@ function checkLogin(user, pass) {
   return okUser && okPass;
 }
 
-module.exports = { redis, sha, body, send, cors, tooMany, sessionCookie, isAdmin, checkLogin, adminReady };
+// ---- accounts ----
+// Passwords are never kept: only a salted scrypt hash of each one.
+function hashPass(pass, salt) {
+  return new Promise((ok, fail) => crypto.scrypt(String(pass), salt, 32, { N: 16384, r: 8, p: 1 }, (e, k) => e ? fail(e) : ok(k.toString('hex'))));
+}
+async function newPassword(pass) { const salt = crypto.randomBytes(16).toString('hex'); return { salt, hash: await hashPass(pass, salt) }; }
+async function passwordOk(user, pass) {
+  const h = await hashPass(pass, user.salt);
+  return crypto.timingSafeEqual(Buffer.from(h, 'hex'), Buffer.from(user.hash, 'hex'));
+}
+const validToken = t => typeof t === 'string' && /^[\w-]{20,80}$/.test(t);
+const newToken = () => crypto.randomBytes(24).toString('base64url');
+
+// the ban on a visitor number, or null. Returns what the arcade shows: permanent, or until when.
+function banFrom(raw) {
+  if (!raw) return null;
+  try {
+    const b = JSON.parse(raw);
+    if (b.kind === 'temp' && b.until && b.until <= Date.now()) return null;
+    return { kind: b.kind === 'temp' ? 'temp' : 'perm', until: b.kind === 'temp' ? b.until : null, reason: b.reason || '', at: b.at || null };
+  } catch { return null; }
+}
+async function banOf(id) { const [raw] = await redis(['GET', 'ult:ban:' + id]); return banFrom(raw); }
+
+module.exports = { redis, sha, body, send, cors, tooMany, sessionCookie, isAdmin, checkLogin, adminReady,
+  hashPass, newPassword, passwordOk, validToken, newToken, banFrom, banOf };

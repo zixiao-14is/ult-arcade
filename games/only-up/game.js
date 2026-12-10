@@ -4,6 +4,10 @@
   const plats = LEVEL.plats, zones = LEVEL.zones;
   const inFrame = window.parent !== window;
   const TOUCH = matchMedia('(pointer: coarse)').matches;   // phones: touch signs and buttons, and the launcher's back button pauses
+  // Cheats, switched on in /admin for this device. fly: hold jump to fly up (even in mid-air), let go to come down.
+  // A climb with a cheat on never saves a best time.
+  const cheats = (() => { try { return JSON.parse(localStorage.getItem('ult:cheats')) || {}; } catch { return {}; } })();
+  const FLY = !!cheats.fly, FLY_UP = 170;   // px per second upward while jump is held
 
   // localStorage can throw (private mode, file:// in some browsers), so fall back to memory.
   const mem = {};
@@ -254,6 +258,8 @@
     const left = keys.ArrowLeft || keys.KeyA || touching('left') || volLeft;
     const right = keys.ArrowRight || keys.KeyD || touching('right') || volRight;
     const held = keys.Space || keys.ArrowUp || keys.KeyW || touching('jump');
+    // flying: off whatever you stand on and rising, as long as jump is held; gravity takes over again when you let go
+    if (FLY && held) { s.on = -1; s.vy = FLY_UP; s.cuttable = false; s.coyote = 0; s.buffer = 0; jumpLatch = false; }
     const wasOn = s.on, vyBefore = s.vy;
     step(s, LEVEL, STEP, left, right, held, jumpLatch);
     jumpLatch = false;
@@ -276,7 +282,7 @@
     if ((saveClock += STEP) > 1) { saveClock = 0; save(); }
   }
   function win() {
-    if (!bestTime || s.t < bestTime) { bestTime = s.t; store.set('bestTime', bestTime); }
+    if (!FLY && (!bestTime || s.t < bestTime)) { bestTime = s.t; store.set('bestTime', bestTime); }
     store.del('save');
     [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, 0.18, 0, 0.05), i * 130));
     for (let i = 0; i < 60; i++) parts.push({ x: Math.random() * WORLD_W, y: s.y + 120 + Math.random() * 100, vx: (Math.random() - 0.5) * 30, vy: -20 - Math.random() * 40, life: 6, c: ['#f8c838', '#ff7b7b', '#7fd7ff', '#fff'][i % 4] });
@@ -463,6 +469,7 @@
     text(`BEST ${m(s.best)}M`, hx, row, C.gold, ui);
     text(mmss(s.t), VIEW_W - 12, 4, C.white, ui, 'right');
     text(`FALLS ${s.falls}`, VIEW_W - 12, row, s.falls ? C.red : C.dim, ui, 'right');
+    if (FLY) text('CHEATS ON: FLY', hx, row + 7 * ui, '#ff5ad1', ui);
     // how far up the tower you are, and your best
     const bx = VIEW_W - 6, by = 4, bh = VIEW_H - 8;
     g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(bx, by, 3, bh);

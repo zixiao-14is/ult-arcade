@@ -54,7 +54,9 @@ The choice is remembered (`localStorage` key `ult:uncap`) and starts with the ne
 .
 ├── index.html                 The arcade page: GAMES list, opens games in an <iframe>
 ├── launcher.js                The arcade itself (ArcadeLauncher): loading screen, game cards, back button
-├── visitor.js                 Visitor number in the corner, stats for /admin
+├── visitor.js                 ULT ID or username in the corner, stats and live check-ins for /admin
+├── account.js                 Sign up / log in / guest window, ban screen
+├── ult-shared.js              Username rules and bad-word filter, merging stats (page and server)
 ├── fps.js                     Computers only: FPS counter top right (F3 toggles it), settings (uncapped frame rate)
 ├── manifest.webmanifest       Lets phones add the games to the home screen
 ├── sw.js                      Offline support for the home-screen version
@@ -448,17 +450,54 @@ Apple only allows iPhone apps to be built on a Mac with Xcode, so there's no iPh
 
 It then opens from the home screen full screen with the ULT Arcade icon, and works offline after the first visit. The same works on Android from Chrome's menu.
 
-## Visitors, stats and /admin
+## Visitors, accounts, stats and /admin
 
-Every browser that opens the arcade gets the next **visitor number** from the server, kept on that device. It shows faintly in the bottom-right corner, on the arcade and inside every game, as `ULT #000042`. The arcade then sends that visitor's stats: device type (computer, phone/tablet or Android app), visits, time played and opens per game, Pulse Runner bests and attempts per level, Snake best and top 10, Only Up best time, Pebble Solitaire best, and whether cheats are on. It sends them on load, when a game closes, every minute while a game is open, and when the tab is hidden. No name, email or IP address is stored. Snake's top 10 does include whatever names players typed for it.
+Every browser that opens the arcade gets the next **visitor number** from the server, kept on that device: its **ULT ID**. It shows faintly in the bottom-right corner, on the arcade and inside every game, as `ULT #000042`. The arcade then sends that visitor's stats: device type (computer, phone/tablet or Android app), visits, time played and opens per game, Pulse Runner bests and attempts per level, Snake best and top 10, Only Up best time, Pebble Solitaire best, and whether cheats are on. It sends them on load, when a game closes, every minute while a game is open, and when the tab is hidden. It also checks in every 30 seconds while the arcade is open (and when a game opens or closes), which is how `/admin` knows who is on the site right now. No email or IP address is stored. Snake's top 10 does include whatever names players typed for it.
 
-**`/admin`** (for example https://ult-arcade.vercel.app/admin) logs in as `admin` and shows every visitor with their stats. Click a visitor for everything they sent, or a column title to sort. Its **cheat panel** changes only the browser it's used in:
+### Accounts
 
-- **Invincible**: in Pulse Runner, spikes and walls can't kill you.
-- **Start at %**: every Pulse Runner level starts that far in, reached by playing the bot's run.
-- **Set all Pulse Runner levels to 100%**, and **Reset all my scores**.
+Until a player has an account, a window opens once per visit with three choices:
 
-While Invincible or Start at is on, Pulse Runner shows **CHEATS ON** and saves no best scores.
+- **Sign up**: pick a username and password. The ULT ID itself becomes the account, so no progress is lost: the username just shows where `ULT #000042` did (in the corner, in `/admin`, and to online Tic-Tac-Toe opponents).
+- **Log in**: an account made before, for example on another device. That device gets the account's best scores, and keeps its own if they're better: the best of both is kept. Logging out goes back to that device's own ULT ID.
+- **Continue as guest**: keep playing as the ULT ID. The corner button (`ULT #000042` or the username) opens the window again any time; while signed in it shows the account and **Log out**.
+
+**Usernames** are 3–16 letters, numbers or `_`: no spaces (they can't even be typed), at least one letter, unique however they're capitalised. Names like `admin`, `moderator` or `ULT000042` are reserved. A bad-word filter (`ult-shared.js`, the same file on the page and on the server) also reads the name with look-alike numbers and symbols turned back into letters (`5h1t`, `@ss`), with `_` and digits taken out (`f_u_c_k`), and with letters held down (`fuuuuck`). Short words that hide inside normal ones (`ass` in "class") only count as a whole word of the name, so `BigAss` and `big_ass` are caught and `Classic` isn't. To block another word, add it to `ANYWHERE` (bad anywhere in a name) or `WHOLE` (bad only as a whole word) in `ult-shared.js`.
+
+**Passwords** are 6 to 72 characters and are never stored: the server keeps only a salted scrypt hash. The browser is asked to save the username and password in its password manager, and the device stays signed in until **Log out**. Log-in tries are limited to 10 per 15 minutes from one place, and new accounts to 10 an hour.
+
+### Bans
+
+`/admin` has a **Ban** button on every player, in the live list and the full list. A ban is either **temporary** (any number of hours, with 1 hour, 1 day, 7 days and 30 days as shortcuts; it lifts by itself) or **permanent**, with a reason the player sees. A banned player gets a full screen saying **BANNED**, **TEMPORARY BAN** with how long is left and when it ends, or **PERMANENT BAN**, and the reason. It covers the arcade and closes any open game, within 30 seconds, on every device signed in to that account. They can't log in, sign up, save stats or play online Tic-Tac-Toe. **Unban** (the same button, then Unban) lifts it, and the screen goes away within 30 seconds. A ban is on the ULT ID, so a guest who clears their browser's data gets a new ID and isn't banned any more.
+
+### /admin
+
+**`/admin`** (for example https://ult-arcade.vercel.app/admin) logs in as `admin` and shows:
+
+- **Live now**: everyone with the arcade open, what device they're on and what they're playing (or "on the arcade menu"). It refreshes every 15 seconds.
+- **Visitors and accounts**: every player with their stats, username (or "guest"), and ban. Click a player for everything they sent, or a column title to sort.
+- **Cheats** for this browser only (they're saved on the device, not the server). A game with a cheat on shows **CHEATS ON** and saves no best scores:
+
+| Game | Cheat |
+| --- | --- |
+| Pulse Runner | **Invincible**: spikes and walls can't kill you. **Start at %**: every level starts that far in, reached by playing the bot's run. |
+| Only Up | **Fly**: hold jump to fly straight up, even in mid-air, through the platforms; let go to fall and land as normal. |
+| Snake | **Can't die**: go straight through yourself. **Slow motion**: half speed. |
+| Tic-Tac-Toe | **Easy bot**: the bot plays random moves. Never in online games. |
+| Connect 4 | **Undo**: `U` or `Backspace` (or tap the pink line at the bottom) takes back the last disc, as often as you like, even after a win. |
+| Pebble Solitaire | **Remove pebbles**: a **REMOVE** button, then tap any pebble to take it off (`X` on the keyboard). **UNDO** puts it back. |
+
+There are also buttons to set every Pulse Runner level to 100% and to reset this browser's scores.
+
+**Forgot the admin password?** It can't be read back: it's a private (Sensitive) Vercel setting, and it was never in the code. Set a new one instead, in a terminal in the project folder, then redeploy (or push) so it takes effect:
+
+```
+npx vercel env rm ADMIN_PASSWORD production
+npx vercel env add ADMIN_PASSWORD production
+npx vercel deploy --prod
+```
+
+Or in the Vercel dashboard: the `ult-arcade` project → **Settings** → **Environment Variables** → `ADMIN_PASSWORD` → **Edit**, then **Deployments** → **Redeploy**. The username is `admin` (unless a Vercel setting `ADMIN_USER` says otherwise).
 
 ### How it works
 
@@ -466,13 +505,17 @@ The server part is a few Vercel functions in `api/` (Node, no packages):
 
 | File | What it does |
 | --- | --- |
-| `api/visit.js` | `POST {token}`: gives a new browser the next number and a secret token, or counts a returning visit |
-| `api/stats.js` | `POST {token, stats}`: saves that visitor's latest stats |
+| `api/visit.js` | `POST {token}`: gives a new browser the next number and a secret token, or counts a returning visit; says the username and any ban. With `ping: true`: "still here" for the live list (kept 75 s) |
+| `api/stats.js` | `POST {token, stats}`: saves that visitor's latest stats (for an account, the best of the saved and the sent) |
+| `api/account.js` | `POST {do: 'register' / 'login' / 'logout'}`: accounts (see [Accounts](#accounts)) |
+| `api/admin/ban.js` | `POST {id, kind: 'temp' / 'perm' / 'none', hours, reason}`: bans and unbans, admin only |
 | `api/admin/login.js` / `logout.js` | Checks the username and password, then sets or clears a signed admin cookie (12 hours, HttpOnly). At most 10 tries per 15 minutes from one place. |
-| `api/admin/visitors.js` | Every visitor record, for the admin page only |
-| `api/_lib.js` | Database calls, the admin cookie, request limits |
+| `api/admin/visitors.js` | Every visitor record with its Elo, ban and live status, for the admin page only |
+| `api/_lib.js` | Database calls, the admin cookie, request limits, password hashing, bans |
 
-`visitor.js` is the browser side and `admin/index.html` the admin page. The Android app sends its stats to the website too.
+In the database: `ult:v:<id>` is a visitor (with `name` once it's an account), `ult:user:<name>` an account (id, salted hash), `ult:tok:<hash>` a device's secret token, `ult:ban:<id>` a ban and `ult:seen:<id>` a live check-in.
+
+`visitor.js` (ULT ID, stats, check-ins), `account.js` (the account window and the ban screen) and `ult-shared.js` (username rules, merging stats) are the browser side, and `admin/index.html` is the admin page. The Android app sends its stats to the website too.
 
 ### Setting it up on Vercel (once)
 

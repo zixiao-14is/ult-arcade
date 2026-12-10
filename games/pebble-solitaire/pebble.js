@@ -5,9 +5,14 @@
   const FONT = 'Consolas, "Cascadia Mono", Menlo, "DejaVu Sans Mono", monospace';
   const TOP = 64, BOTTOM = 72;
   const TOUCH = matchMedia('(pointer: coarse)').matches;   // phones: tap hints instead of keys
+  // Cheat, switched on in /admin for this device: a REMOVE button (or X on the keyboard) to take any pebble off the
+  // board. UNDO puts it back. A game with it on never saves a best result.
+  const REMOVE = (() => { try { return !!(JSON.parse(localStorage.getItem('ult:cheats')) || {}).pebbleRemove; } catch { return false; } })();
+  let removing = false;
   const BUTTONS = [
     { label: 'UNDO', act: undo }, { label: 'RESTART', act: newGame }, { label: 'MENU', act: () => { scene = 'menu'; } },
   ];
+  if (REMOVE) BUTTONS.push({ label: 'REMOVE', act: () => { removing = !removing; picked = -1; } });
 
   // localStorage can throw (private mode, file:// in some browsers), so fall back to memory.
   const mem = {};
@@ -37,7 +42,7 @@
   // ---------- game flow ----------
   function newGame() {
     board = newBoard();
-    history = []; over = null; picked = -1; drag = null; note = '';
+    history = []; over = null; picked = -1; drag = null; note = ''; removing = false;
     cursor = at(3, 3);
     scene = 'play';
   }
@@ -51,10 +56,19 @@
   }
   function undo() {
     if (!history.length) return;
-    unplay(board, history.pop());
+    const m = history.pop();
+    if (m.rm !== undefined) board[m.rm] = 1; else unplay(board, m);
     over = null; picked = -1; drag = null;
   }
+  function removeAt(i) {   // the cheat: take a pebble off
+    if (!REMOVE || i < 0 || !board[i] || over) return;
+    board[i] = 0;
+    history.push({ rm: i });
+    picked = -1; drag = null;
+    over = result(board);
+  }
   function saveBest() {
+    if (REMOVE) return;   // cheating: nothing counts
     // fewest pebbles wins, and finishing in the centre beats one pebble anywhere else
     const rank = r => r.left * 2 - (r.perfect ? 1 : 0);
     if (!best || rank(over) < rank(best)) { best = { left: over.left, perfect: over.perfect }; store.set('best', best); }
@@ -88,6 +102,7 @@
     if (e.repeat) return;
     if (k === 'Escape') { if (picked >= 0) picked = -1; else scene = 'menu'; }
     else if (k === 'KeyU') undo();
+    else if (REMOVE && (k === 'KeyX' || k === 'Delete')) removeAt(cursor);
     else if (k === 'KeyR') newGame();
     else if (k === 'Enter' || k === 'Space') {
       if (over) return newGame();
@@ -104,7 +119,7 @@
     return Math.hypot(e.clientX - px(i), e.clientY - py(i)) < cell * 0.48 ? i : -1;
   }
   function buttonRects() {
-    const w = Math.min(92, (W - 32) / 3), h = 26, y = H - 62, x0 = W / 2 - (w * 3 + 16) / 2;
+    const n = BUTTONS.length, w = Math.min(92, (W - 32 - 8 * (n - 1)) / n), h = 26, y = H - 62, x0 = W / 2 - (w * n + 8 * (n - 1)) / 2;
     return BUTTONS.map((b, n) => ({ ...b, x: x0 + n * (w + 8), y, w, h }));
   }
   function buttonAt(e) { return buttonRects().find(b => e.clientX >= b.x && e.clientX <= b.x + b.w && e.clientY >= b.y && e.clientY <= b.y + b.h); }
@@ -118,6 +133,7 @@
     if (over) return;
     const i = holeAt(e);
     if (i < 0) { picked = -1; return; }
+    if (removing) return removeAt(i);
     const m = targetsOf(picked).find(t => t.to === i);
     if (m) return jump(m);
     const again = i === picked;
@@ -171,13 +187,14 @@
     const left = board.reduce((a, v) => a + v, 0), size = Math.min(20, (W - 16) / 26);
     if (over) text(endText(), W / 2, 22, size, over.perfect ? C.pick : C.text, 'center', 'bold');
     else if (now < noteUntil) text(note, W / 2, 22, size, C.bad, 'center', 'bold');
+    else if (removing) text('CHEATS ON: TAP A PEBBLE TO REMOVE IT', W / 2, 22, size, '#ff5ad1', 'center', 'bold');
     else text(picked >= 0 ? 'NOW PICK WHERE IT LANDS' : 'PICK A PEBBLE TO JUMP', W / 2, 22, size, C.text, 'center', 'bold');
     text(`PEBBLES ${left}  ·  JUMPS ${history.length}  ·  ${bestText()}`, W / 2, 46, Math.min(14, (W - 16) / 30), C.dim);
     for (const b of buttonRects()) {
-      const off = b.label === 'UNDO' && !history.length;
-      g.strokeStyle = off ? C.off : C.dim; g.lineWidth = 1;
+      const off = b.label === 'UNDO' && !history.length, lit = b.label === 'REMOVE' && removing;
+      g.strokeStyle = off ? C.off : lit ? '#ff5ad1' : C.dim; g.lineWidth = 1;
       g.strokeRect(b.x + 0.5, b.y + 0.5, b.w, b.h);
-      text(b.label, b.x + b.w / 2, b.y + b.h / 2 + 1, 13, off ? C.off : C.text);
+      text(b.label, b.x + b.w / 2, b.y + b.h / 2 + 1, 13, off ? C.off : lit ? '#ff5ad1' : C.text);
     }
     text(TOUCH ? 'tap a pebble, then where it lands · or drag it' : 'click or drag · arrows + ENTER · U undo · R restart · ESC menu', W / 2, H - 16, Math.min(12, (W - 16) / 36), C.dim);
   }

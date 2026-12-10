@@ -12,14 +12,18 @@
   main { max-width: 1200px; margin: 0 auto; padding: 20px 16px 48px; }
   h1 { font-size: 22px; margin: 0 0 4px; color: var(--acc); letter-spacing: 2px; }
   h2 { font-size: 15px; margin: 0 0 12px; color: var(--gold); letter-spacing: 1px; }
+  h3 { font-size: 13px; margin: 14px 0 2px; color: var(--acc); letter-spacing: 1px; }
   .sub { color: var(--dim); margin: 0 0 20px; }
   .card { background: var(--card); border: 1px solid var(--edge); padding: 16px; margin-bottom: 16px; }
   label { display: block; color: var(--dim); margin: 10px 0 4px; }
+  label.check { color: var(--text); margin: 6px 0; }
   input[type=text], input[type=password], input[type=number] { width: 100%; max-width: 320px; padding: 8px; background: var(--bg); color: var(--text); border: 1px solid var(--edge); font: inherit; }
   input:focus, button:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
   button { padding: 8px 14px; margin: 12px 8px 0 0; background: var(--edge); color: var(--text); border: 1px solid #44447a; font: inherit; cursor: pointer; }
   button:hover { background: #3a3a6e; }
   button.primary { background: var(--acc); color: #04121c; border-color: var(--acc); font-weight: bold; }
+  button.danger { background: #5a1c26; border-color: var(--bad); color: #ffd6d6; }
+  button.small { padding: 3px 8px; margin: 0; font-size: 12px; }
   .err { color: var(--bad); min-height: 1.4em; margin-top: 8px; }
   .note { color: var(--dim); font-size: 12px; }
   .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
@@ -27,23 +31,31 @@
   .stat { border: 1px solid var(--edge); padding: 8px 12px; min-width: 120px; }
   .stat b { display: block; font-size: 20px; color: var(--acc); }
   .tablewrap { overflow-x: auto; border: 1px solid var(--edge); }
-  table { border-collapse: collapse; width: 100%; min-width: 980px; }
+  table { border-collapse: collapse; width: 100%; min-width: 1100px; }
+  table.live { min-width: 560px; }
   th, td { padding: 7px 9px; border-bottom: 1px solid var(--edge); text-align: left; vertical-align: top; white-space: nowrap; }
   th { color: var(--dim); font-weight: normal; position: sticky; top: 0; background: var(--card); cursor: pointer; user-select: none; }
+  table.live th { cursor: default; }
   tr.v:hover td { background: #1c1c38; cursor: pointer; }
   td.num { text-align: right; }
   .lv { display: inline-block; min-width: 30px; text-align: right; color: var(--dim); }
   .lv.full { color: var(--ok); } .lv.asian { color: var(--bad); font-weight: bold; }
-  .on { color: var(--ok); } .cheat { color: var(--pink); }
+  .on { color: var(--ok); } .cheat { color: var(--pink); } .banned { color: var(--bad); font-weight: bold; } .name { color: var(--gold); }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 6px; box-shadow: 0 0 6px var(--ok); }
   pre { margin: 0; white-space: pre-wrap; word-break: break-word; color: var(--dim); font-size: 12px; }
   .hidden { display: none; }
+  .games { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 24px; }
+  dialog { background: var(--card); color: var(--text); border: 2px solid var(--edge); padding: 18px; width: min(420px, calc(100vw - 32px)); font: inherit; }
+  dialog::backdrop { background: rgba(5, 5, 15, .75); }
+  dialog .choices label { color: var(--text); margin: 8px 0; }
+  .presets button { margin: 6px 6px 0 0; padding: 4px 9px; font-size: 12px; }
   @media (max-width: 600px) { main { padding: 14px 16px 40px; } h1 { font-size: 18px; } }
 </style>
 </head>
 <body>
 <main>
   <h1>ULT ARCADE · ADMIN</h1>
-  <p class="sub">Visitors, their stats, and cheats for this device.</p>
+  <p class="sub">Who's on now, every visitor and account, bans, and cheats for this device.</p>
 
   <section id="login" class="card hidden">
     <h2>LOG IN</h2>
@@ -60,36 +72,99 @@
   <div id="admin" class="hidden">
     <section class="card">
       <div class="row" style="justify-content:space-between">
-        <h2 style="margin:0">VISITORS</h2>
+        <h2 style="margin:0">LIVE NOW</h2>
+        <span class="note" id="liveNote"></span>
+      </div>
+      <div class="tablewrap" style="margin-top:12px"><table class="live">
+        <thead><tr><th>Player</th><th>Device</th><th>Doing</th><th>Last ping</th><th></th></tr></thead>
+        <tbody id="liveRows"></tbody>
+      </table></div>
+      <p class="note">Everyone with the arcade open, updated every 15 seconds. The arcade checks in every 30 seconds.</p>
+    </section>
+
+    <section class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2 style="margin:0">VISITORS AND ACCOUNTS</h2>
         <div><button id="refresh">Refresh</button><button id="logout">Log out</button></div>
       </div>
       <div class="err" id="dataErr" role="alert"></div>
       <div class="stats" id="summary"></div>
       <div class="tablewrap"><table>
         <thead><tr>
-          <th data-k="id">Visitor</th><th data-k="device">Device</th><th data-k="first">First seen</th><th data-k="last">Last seen</th>
+          <th data-k="id">Player</th><th data-k="ban">Ban</th><th data-k="device">Device</th><th data-k="first">First seen</th><th data-k="last">Last seen</th>
           <th data-k="visits">Visits</th><th data-k="time">Time played</th><th data-k="pulse">Pulse Runner best % (levels 1–7)</th>
           <th data-k="tries">Tries</th><th data-k="ttt">Tic-Tac-Toe Elo</th><th data-k="snake">Snake</th><th data-k="onlyup">Only Up</th><th data-k="pebble">Pebble</th><th data-k="cheats">Cheats</th>
         </tr></thead>
         <tbody id="rows"></tbody>
       </table></div>
-      <p class="note">Click a visitor for everything they sent. Click a column title to sort.</p>
+      <p class="note">A username means an account; the others are guests (ULT ID only). Click a row for everything they sent. Click a column title to sort.</p>
     </section>
 
     <section class="card">
       <h2>CHEATS (THIS DEVICE ONLY)</h2>
-      <p class="note">These change only the browser you're using now. While Invincible or Start at is on, Pulse Runner shows CHEATS ON and saves no best scores.</p>
-      <label><input type="checkbox" id="god"> Invincible in Pulse Runner: spikes and walls can't kill you</label>
-      <label for="start">Start every Pulse Runner level at this % (0 = the beginning)</label>
-      <input id="start" type="number" min="0" max="99" step="1" value="0">
+      <p class="note">These change only the browser you're using now. A game with a cheat on shows CHEATS ON and saves no best scores. Open the game from the arcade after saving.</p>
+      <div class="games">
+        <div>
+          <h3>PULSE RUNNER</h3>
+          <label class="check"><input type="checkbox" data-c="god"> Invincible: spikes and walls can't kill you</label>
+          <label for="start">Start every level at this % (0 = the beginning)</label>
+          <input id="start" type="number" min="0" max="99" step="1" value="0" style="max-width:120px">
+        </div>
+        <div>
+          <h3>ONLY UP</h3>
+          <label class="check"><input type="checkbox" data-c="fly"> Fly: hold jump to fly up, let go to come down</label>
+        </div>
+        <div>
+          <h3>SNAKE</h3>
+          <label class="check"><input type="checkbox" data-c="snakeGod"> Can't die: go straight through yourself</label>
+          <label class="check"><input type="checkbox" data-c="snakeSlow"> Slow motion: half speed</label>
+        </div>
+        <div>
+          <h3>TIC-TAC-TOE</h3>
+          <label class="check"><input type="checkbox" data-c="tttEasy"> Easy bot: it plays random moves (not online games)</label>
+        </div>
+        <div>
+          <h3>CONNECT 4</h3>
+          <label class="check"><input type="checkbox" data-c="c4Undo"> Undo: U or Backspace takes back the last disc</label>
+        </div>
+        <div>
+          <h3>PEBBLE SOLITAIRE</h3>
+          <label class="check"><input type="checkbox" data-c="pebbleRemove"> Remove pebbles: a REMOVE button, then tap any pebble</label>
+        </div>
+      </div>
       <div>
         <button class="primary" id="saveCheats">Save cheats</button>
+        <button id="allOff">All off</button>
         <button id="unlock">Set all Pulse Runner levels to 100%</button>
         <button id="reset">Reset all my scores</button>
       </div>
       <div class="note" id="cheatMsg" role="status"></div>
     </section>
   </div>
+
+  <dialog id="banDlg">
+    <form method="dialog" id="banForm">
+      <h2 id="banTitle">BAN</h2>
+      <p class="note" id="banNow"></p>
+      <div class="choices">
+        <label><input type="radio" name="kind" value="temp" checked> Temporary ban</label>
+        <div id="tempBox" style="margin-left:22px">
+          <label for="banHours" style="margin-top:0">How long (hours)</label>
+          <input id="banHours" type="number" min="1" max="8760" step="1" value="24" style="max-width:120px">
+          <div class="presets"><button type="button" data-h="1">1 hour</button><button type="button" data-h="24">1 day</button><button type="button" data-h="168">7 days</button><button type="button" data-h="720">30 days</button></div>
+        </div>
+        <label><input type="radio" name="kind" value="perm"> Permanent ban</label>
+      </div>
+      <label for="banReason">Reason (they see it)</label>
+      <input id="banReason" type="text" maxlength="200" placeholder="e.g. rude username">
+      <div class="err" id="banErr" role="alert"></div>
+      <div>
+        <button class="danger" type="button" id="banGo">Ban</button>
+        <button type="button" id="unbanGo">Unban</button>
+        <button type="button" id="banCancel">Cancel</button>
+      </div>
+    </form>
+  </dialog>
 </main>
 
 <script>
@@ -97,25 +172,32 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const LEVELS = ['Neon Drift', 'Skyline Steps', 'Static Bloom', 'Pulse Cascade', 'Overclock', 'Hyperdrive', 'Asian Mode'];
-  let visitors = [], now = Date.now(), sortKey = 'last', sortDir = -1, openId = null;
+  const GAME = { pulserunner: 'Pulse Runner', snake: 'Snake', tictactoe: 'Tic-Tac-Toe', connect4: 'Connect 4', onlyup: 'Only Up', pebble: 'Pebble Solitaire' };
+  let visitors = [], now = Date.now(), sortKey = 'last', sortDir = -1, openId = null, banId = null;
 
   const ago = t => {
     if (!t) return '–';
     const s = Math.max(0, (now - t) / 1000);
     return s < 90 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' days ago';
   };
+  const secs = t => Math.max(0, Math.round((now - t) / 1000)) + ' s ago';
   const dur = s => { s = Math.round(s || 0); return s < 60 ? s + ' s' : s < 3600 ? Math.round(s / 60) + ' min' : (s / 3600).toFixed(1) + ' h'; };
   const clock = s => { s = Math.round(s || 0); return s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '–'; };
   const num = id => 'ULT #' + String(id).padStart(6, '0');
+  const who = v => v.name ? `<b class="name">${esc(v.name)}</b> <span class="note">${esc(num(v.id))}</span>` : `<b>${esc(num(v.id))}</b> <span class="note">guest</span>`;
   const st = v => v.stats || {};
   const played = v => Object.values(st(v).play || {}).reduce((a, p) => a + (+p.seconds || 0), 0);
   const tries = v => ((st(v).pulse || {}).tries || []).reduce((a, n) => a + (+n || 0), 0);
   const pulseSum = v => ((st(v).pulse || {}).best || []).reduce((a, n) => a + (+n || 0), 0);
-  const hasCheats = v => { const c = st(v).cheats; return !!(c && (c.god || c.start > 0)); };
+  const CHEAT_NAMES = { god: 'invincible', fly: 'fly', snakeGod: 'snake: no death', snakeSlow: 'snake: slow', tttEasy: 'easy bot', c4Undo: 'C4 undo', pebbleRemove: 'remove pebbles' };
+  const cheatList = v => { const c = st(v).cheats || {}; const l = Object.keys(CHEAT_NAMES).filter(k => c[k]).map(k => CHEAT_NAMES[k]); if (c.start > 0) l.push('start ' + c.start + '%'); return l; };
+  const banText = b => !b ? '' : b.kind === 'perm' ? 'permanent' : 'until ' + new Date(b.until).toLocaleString();
+  const isLive = v => v.live && v.live.t > now - 75e3;
   const SORT = {
-    id: v => v.id, device: v => v.device || '', first: v => v.first || 0, last: v => v.last || 0, visits: v => v.visits || 0,
+    id: v => v.name ? v.name.toLowerCase() : '~' + String(v.id).padStart(9, '0'), ban: v => v.ban ? (v.ban.kind === 'perm' ? 2 : 1) : 0,
+    device: v => v.device || '', first: v => v.first || 0, last: v => v.last || 0, visits: v => v.visits || 0,
     time: played, pulse: pulseSum, tries, snake: v => +(st(v).snake || {}).best || 0,
-    onlyup: v => +(st(v).onlyup || {}).bestTime || 1e9, pebble: v => { const b = (st(v).pebble || {}).best; return b ? b.left : 99; }, cheats: v => hasCheats(v) ? 1 : 0, ttt: v => v.ttt ? v.ttt.elo : 0,
+    onlyup: v => +(st(v).onlyup || {}).bestTime || 1e9, pebble: v => { const b = (st(v).pebble || {}).best; return b ? b.left : 99; }, cheats: v => cheatList(v).length, ttt: v => v.ttt ? v.ttt.elo : 0,
   };
 
   async function api(path, opts) {
@@ -123,6 +205,7 @@
     let data = {}; try { data = await r.json(); } catch {}
     return { status: r.status, data };
   }
+  const postJSON = (path, data) => api(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
   function show(which) { $('login').classList.toggle('hidden', which !== 'login'); $('admin').classList.toggle('hidden', which !== 'admin'); }
 
   async function load() {
@@ -135,12 +218,24 @@
     render();
   }
 
+  function renderLive() {
+    const live = visitors.filter(isLive).sort((a, b) => (b.live.t - a.live.t));
+    $('liveNote').textContent = live.length + ' on the site · checked ' + new Date(now).toLocaleTimeString();
+    $('liveRows').innerHTML = live.map(v => `<tr><td><span class="dot"></span>${who(v)}</td><td>${esc(v.live.device || v.device || '–')}</td>` +
+      `<td>${v.live.game ? 'playing <b>' + esc(GAME[v.live.game] || v.live.game) + '</b>' : 'on the arcade menu'}</td><td>${esc(secs(v.live.t))}</td>` +
+      `<td>${v.ban ? '<span class="banned">banned</span>' : `<button class="small danger" data-ban="${esc(v.id)}">Ban</button>`}</td></tr>`).join('')
+      || '<tr><td colspan="5" class="note">Nobody is on the site right now.</td></tr>';
+  }
+
   function render() {
+    renderLive();
     const day = now - 86400e3;
     const summary = [
       ['Visitors', visitors.length],
+      ['Accounts', visitors.filter(v => v.name).length],
+      ['Live now', visitors.filter(isLive).length],
       ['Here in last 24 h', visitors.filter(v => v.last > day).length],
-      ['Online now', visitors.filter(v => v.last > now - 3 * 60e3).length],
+      ['Banned', visitors.filter(v => v.ban).length],
       ['Time played', dur(visitors.reduce((a, v) => a + played(v), 0))],
       ['Beat Asian Mode', visitors.filter(v => (((st(v).pulse || {}).best || [])[6] || 0) >= 100).length],
     ];
@@ -149,19 +244,25 @@
     $('rows').innerHTML = list.map(v => {
       const s = st(v), p = s.pulse || {}, best = p.best || [];
       const lv = LEVELS.map((name, i) => { const n = +best[i] || 0; return `<span class="lv${i === 6 ? ' asian' : ''}${n >= 100 ? ' full' : ''}" title="${esc(name)}">${n}</span>`; }).join(' ');
-      const pb = (s.pebble || {}).best;
-      const c = s.cheats, cheats = hasCheats(v) ? `<span class="cheat">${c.god ? 'invincible ' : ''}${c.start > 0 ? 'start ' + esc(c.start) + '%' : ''}</span>` : '–';
-      const row = `<tr class="v" data-id="${esc(v.id)}"><td><b>${esc(num(v.id))}</b></td><td>${esc(v.device || '–')}</td><td>${esc(ago(v.first))}</td>` +
-        `<td class="${v.last > now - 3 * 60e3 ? 'on' : ''}">${esc(ago(v.last))}</td><td class="num">${esc(v.visits || 0)}</td><td class="num">${esc(dur(played(v)))}</td>` +
+      const pb = (s.pebble || {}).best, cl = cheatList(v);
+      const ban = v.ban ? `<span class="banned" title="${esc(v.ban.reason || '')}">${esc(banText(v.ban))}</span> <button class="small" data-ban="${esc(v.id)}">Change</button>`
+        : `<button class="small danger" data-ban="${esc(v.id)}">Ban</button>`;
+      const row = `<tr class="v" data-id="${esc(v.id)}"><td>${isLive(v) ? '<span class="dot" title="on the site now"></span>' : ''}${who(v)}</td><td>${ban}</td><td>${esc(v.device || '–')}</td><td>${esc(ago(v.first))}</td>` +
+        `<td class="${isLive(v) ? 'on' : ''}">${esc(isLive(v) ? 'now' : ago(v.last))}</td><td class="num">${esc(v.visits || 0)}</td><td class="num">${esc(dur(played(v)))}</td>` +
         `<td>${lv}</td><td class="num">${esc(tries(v))}</td><td class="num" title="won / drawn / lost">${v.ttt ? esc(v.ttt.elo) + ' <span class="note">' + esc(v.ttt.w + '/' + v.ttt.d + '/' + v.ttt.l) + '</span>' : '–'}</td><td class="num">${esc(+(s.snake || {}).best || 0)}</td>` +
-        `<td>${esc(clock((s.onlyup || {}).bestTime))}</td><td>${pb ? esc(pb.left + ' left' + (pb.perfect ? ' (perfect)' : '')) : '–'}</td><td>${cheats}</td></tr>`;
-      const detail = openId === v.id ? `<tr><td colspan="13"><pre>${esc(JSON.stringify(v, (k, x) => (k === 'first' || k === 'last') && x ? new Date(x).toISOString() : x, 2))}</pre></td></tr>` : '';
+        `<td>${esc(clock((s.onlyup || {}).bestTime))}</td><td>${pb ? esc(pb.left + ' left' + (pb.perfect ? ' (perfect)' : '')) : '–'}</td><td>${cl.length ? `<span class="cheat">${esc(cl.join(', '))}</span>` : '–'}</td></tr>`;
+      const detail = openId === v.id ? `<tr><td colspan="14"><pre>${esc(JSON.stringify(v, (k, x) => (k === 'first' || k === 'last' || k === 't' || k === 'at' || k === 'until' || k === 'account') && x ? new Date(x).toISOString() : x, 2))}</pre></td></tr>` : '';
       return row + detail;
-    }).join('') || '<tr><td colspan="13" class="note">No visitors yet.</td></tr>';
+    }).join('') || '<tr><td colspan="14" class="note">No visitors yet.</td></tr>';
   }
 
-  $('rows').addEventListener('click', e => { const tr = e.target.closest('tr.v'); if (!tr) return; const id = +tr.dataset.id; openId = openId === id ? null : id; render(); });
-  document.querySelector('thead').addEventListener('click', e => {
+  $('rows').addEventListener('click', e => {
+    if (e.target.closest('[data-ban]')) return;
+    const tr = e.target.closest('tr.v'); if (!tr) return;
+    const id = +tr.dataset.id; openId = openId === id ? null : id; render();
+  });
+  document.addEventListener('click', e => { const b = e.target.closest('[data-ban]'); if (b) openBan(+b.dataset.ban); });
+  document.querySelector('#rows').closest('table').querySelector('thead').addEventListener('click', e => {
     const k = e.target.dataset && e.target.dataset.k; if (!k) return;
     if (sortKey === k) sortDir = -sortDir; else { sortKey = k; sortDir = -1; }
     render();
@@ -169,25 +270,60 @@
   $('loginForm').addEventListener('submit', async e => {
     e.preventDefault();
     $('loginErr').textContent = '';
-    const { status, data } = await api('/api/admin/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user: $('user').value, pass: $('pass').value }) });
+    const { status, data } = await postJSON('/api/admin/login', { user: $('user').value, pass: $('pass').value });
     $('pass').value = '';
     if (status === 200) load(); else $('loginErr').textContent = data.error || 'Could not log in (' + status + ').';
   });
   $('refresh').addEventListener('click', load);
   $('logout').addEventListener('click', async () => { await api('/api/admin/logout', { method: 'POST' }); visitors = []; show('login'); });
+  // the live list keeps itself up to date while this page is open and showing
+  setInterval(() => { if (!$('admin').classList.contains('hidden') && document.visibilityState === 'visible' && !$('banDlg').open) load(); }, 15000);
+
+  // ---- bans ----
+  function openBan(id) {
+    const v = visitors.find(x => x.id === id); if (!v) return;
+    banId = id;
+    $('banTitle').textContent = 'BAN ' + (v.name || num(v.id));
+    $('banNow').textContent = v.ban ? `Banned now: ${banText(v.ban)}${v.ban.reason ? ' · ' + v.ban.reason : ''}` : 'Not banned. They will see the ban screen within 30 seconds, on every device of this account.';
+    $('unbanGo').classList.toggle('hidden', !v.ban);
+    $('banReason').value = v.ban ? v.ban.reason || '' : '';
+    $('banErr').textContent = '';
+    $('banDlg').showModal();
+  }
+  const kind = () => document.querySelector('input[name=kind]:checked').value;
+  document.querySelectorAll('input[name=kind]').forEach(r => r.addEventListener('change', () => { $('tempBox').style.opacity = kind() === 'temp' ? 1 : 0.4; }));
+  document.querySelectorAll('[data-h]').forEach(b => b.addEventListener('click', () => { $('banHours').value = b.dataset.h; document.querySelector('input[value=temp]').checked = true; $('tempBox').style.opacity = 1; }));
+  async function doBan(k) {
+    $('banErr').textContent = '';
+    const { status, data } = await postJSON('/api/admin/ban', { id: banId, kind: k, hours: +$('banHours').value, reason: $('banReason').value });
+    if (status !== 200) { $('banErr').textContent = data.error || 'Could not save (' + status + ').'; return; }
+    $('banDlg').close(); load();
+  }
+  $('banGo').addEventListener('click', () => doBan(kind()));
+  $('unbanGo').addEventListener('click', () => doBan('none'));
+  $('banCancel').addEventListener('click', () => $('banDlg').close());
 
   // ---- cheats: saved in this browser, read by the games ----
   const get = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
   const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
   const msg = t => { $('cheatMsg').textContent = t; };
+  const boxes = [...document.querySelectorAll('[data-c]')];
   const c = get('ult:cheats') || {};
-  $('god').checked = !!c.god; $('start').value = +c.start || 0;
+  for (const b of boxes) b.checked = !!c[b.dataset.c];
+  $('start').value = +c.start || 0;
   $('saveCheats').addEventListener('click', () => {
     const start = Math.max(0, Math.min(99, Math.round(+$('start').value || 0)));
     $('start').value = start;
-    const next = { god: $('god').checked, start };
-    if (!next.god && !next.start) { try { localStorage.removeItem('ult:cheats'); } catch {} msg('Cheats off.'); return; }
-    msg(put('ult:cheats', next) ? 'Saved. Open Pulse Runner from the arcade to use them.' : 'Could not save: this browser blocks storage.');
+    const next = { start };
+    for (const b of boxes) if (b.checked) next[b.dataset.c] = true;
+    if (Object.keys(next).length === 1 && !start) { try { localStorage.removeItem('ult:cheats'); } catch {} msg('Cheats off.'); return; }
+    msg(put('ult:cheats', next) ? 'Saved. Open a game from the arcade to use them.' : 'Could not save: this browser blocks storage.');
+  });
+  $('allOff').addEventListener('click', () => {
+    for (const b of boxes) b.checked = false;
+    $('start').value = 0;
+    try { localStorage.removeItem('ult:cheats'); } catch {}
+    msg('Cheats off.');
   });
   $('unlock').addEventListener('click', () => { msg(put('pulse:best', LEVELS.map(() => 100)) ? 'Every Pulse Runner level now shows 100%.' : 'Could not save.'); });
   $('reset').addEventListener('click', () => {

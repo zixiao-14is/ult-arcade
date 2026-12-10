@@ -13,6 +13,10 @@
   };
   const C = { bg: '#000', grid: '#0b1a10', wall: '#9fe89f', snake: '#9fe89f', head: '#eaffea', food: '#ff7b7b', text: '#e6e6e6', dim: '#7a7a7a', acc: '#7fd7ff', gold: '#ffd76a' };
   const FONT = 'Consolas, "Cascadia Mono", Menlo, "DejaVu Sans Mono", monospace';
+  // Cheats, switched on in /admin for this device: snakeGod goes straight through its own body, snakeSlow moves at
+  // half speed. With either on, no best score or leaderboard entry is saved.
+  const cheats = (() => { try { return JSON.parse(localStorage.getItem('ult:cheats')) || {}; } catch { return {}; } })();
+  const GOD = !!cheats.snakeGod, SLOW = cheats.snakeSlow ? 2 : 1, CHEATING = GOD || SLOW > 1;
 
   // localStorage can throw (private mode, file:// in some browsers), so fall back to memory.
   const mem = {};
@@ -100,7 +104,7 @@
     const nx = (hx + dx + COLS) % COLS, ny = (hy + dy + ROWS) % ROWS;
     // the tail moves out of the way this tick unless we're growing
     const body = grow > 0 ? snake : snake.slice(0, -1);
-    if (body.some(([x, y]) => x === nx && y === ny)) return die();
+    if (!GOD && body.some(([x, y]) => x === nx && y === ny)) return die();
     snake.unshift([nx, ny]);
     if (food && nx === food[0] && ny === food[1]) {
       score += 10; grow += 1;
@@ -113,6 +117,7 @@
   function die() {
     dead = true; deathFlash = 1;
     highlight = -1; confirmClear = false;
+    if (CHEATING) { scene = 'over'; return; }   // a cheated game counts for nothing
     const best = store.get('best', 0);
     if (score > best) store.set('best', score);
     if (board.qualifies(score)) { name = store.get('lastName', ''); scene = 'entry'; }
@@ -235,7 +240,7 @@
   function drawHud() {
     const top = HUD_Y;
     text(`SCORE ${score}`, ox, top, 18, C.text, 'left', 'bold');
-    text(`LENGTH ${snake.length}`, W / 2, top, 16, C.dim);
+    text(CHEATING ? 'CHEATS ON' : `LENGTH ${snake.length}`, W / 2, top, 16, CHEATING ? '#ff5ad1' : C.dim);
     text(`BEST ${Math.max(store.get('best', 0), score)}`, ox + cell * COLS, top, 18, C.gold, 'right', 'bold');
   }
   function drawPad() {
@@ -329,7 +334,7 @@
     const dt = Math.min(250, now - last); last = now;
     if (scene === 'play') {
       acc += dt;
-      while (acc >= tickMs && scene === 'play') { acc -= tickMs; tick(); }
+      while (acc >= tickMs * SLOW && scene === 'play') { acc -= tickMs * SLOW; tick(); }
     }
     if (deathFlash > 0) deathFlash = Math.max(0, deathFlash - dt / 900);
 

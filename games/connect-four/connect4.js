@@ -8,11 +8,13 @@
   const HOVER_Y = -1.1;  // the row the waiting disc sits on, just above the board
   const TOP = 56, BOTTOM = 72;
   const TOUCH = matchMedia('(pointer: coarse)').matches;   // phones: tap hints instead of keys
+  // Cheat, switched on in /admin for this device: U or Backspace takes back the last disc (as often as you like).
+  const UNDO = (() => { try { return !!(JSON.parse(localStorage.getItem('ult:cheats')) || {}).c4Undo; } catch { return false; } })();
 
   const cv = document.getElementById('cv'), g = cv.getContext('2d');
   let W = 0, H = 0, cell = 40, ox = 0, oy = 0;
   let scene = 'menu', last = 0;
-  let board, turn, first, over, falling, lastDrop, cursor = 3;
+  let board, turn, first, over, falling, lastDrop, cursor = 3, moves = [];
   let score = { R: 0, Y: 0, D: 0 };
 
   const other = p => (p === 'R' ? 'Y' : 'R');
@@ -37,7 +39,7 @@
   }
   function newRound() {
     board = newBoard();
-    turn = first; over = null; falling = null; lastDrop = -1;
+    turn = first; over = null; falling = null; lastDrop = -1; moves = [];
   }
   function nextRound() {
     first = other(first);   // going first is a real advantage, so players swap each round
@@ -54,9 +56,19 @@
     falling = null;
     board[at(c, r)] = who;
     lastDrop = at(c, r);
+    moves.push(lastDrop);
     over = result(board, c, r);
     if (over) score[over.player || 'D']++;
     else turn = other(who);
+  }
+
+  function undo() {
+    if (!UNDO || falling || !moves.length) return;
+    const i = moves.pop(), who = board[i];
+    board[i] = '';
+    if (over) { score[over.player || 'D']--; over = null; }   // a finished round opens again
+    turn = who;
+    lastDrop = moves.length ? moves[moves.length - 1] : -1;
   }
 
   // ---------- input ----------
@@ -75,6 +87,7 @@
     if (e.repeat) return;   // holding a key must not fill up a column
     if (k === 'Escape') scene = 'menu';
     else if (k === 'KeyR') newRound();
+    else if (UNDO && (k === 'KeyU' || k === 'Backspace')) { e.preventDefault(); undo(); }
     else if (over) { if (k === 'Enter' || k === 'Space') nextRound(); }
     else if (/^[1-7]$/.test(e.key)) { cursor = +e.key - 1; drop(cursor); }
     else if (k === 'Enter' || k === 'Space' || k === 'ArrowDown' || k === 'KeyS') drop(cursor);
@@ -86,6 +99,7 @@
   cv.addEventListener('pointermove', e => { const c = columnAt(e); if (c >= 0) cursor = c; });
   cv.addEventListener('pointerdown', e => {
     if (scene === 'menu') return start();
+    if (UNDO && e.clientY > H - 34) return undo();   // the CHEATS ON line at the bottom is an undo button too
     if (over) return nextRound();
     const c = columnAt(e);
     if (c >= 0) { cursor = c; drop(c); }
@@ -162,7 +176,8 @@
     text(`RED ${score.R}`, W / 2 - gap, y, 16, C.R, 'center', 'bold');
     text(`DRAW ${score.D}`, W / 2, y, 16, C.dim, 'center', 'bold');
     text(`YELLOW ${score.Y}`, W / 2 + gap, y, 16, C.Y, 'center', 'bold');
-    text(TOUCH ? 'tap a column to drop a disc' : '1-7 or click a column · arrows + ENTER · R new round · ESC menu', W / 2, H - 20, Math.min(13, (W - 16) / 35), C.dim);
+    if (UNDO) text(TOUCH ? 'CHEATS ON · tap here to undo' : 'CHEATS ON · U undo · 1-7 or click a column · R new round · ESC menu', W / 2, H - 20, Math.min(13, (W - 16) / 35), '#ff5ad1', 'center', 'bold');
+    else text(TOUCH ? 'tap a column to drop a disc' : '1-7 or click a column · arrows + ENTER · R new round · ESC menu', W / 2, H - 20, Math.min(13, (W - 16) / 35), C.dim);
   }
   function drawMenu() {
     const s = Math.min(1, W / 520), t = performance.now() / 300;
