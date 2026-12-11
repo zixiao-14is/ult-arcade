@@ -101,6 +101,7 @@
   let replica = null;             // the other you, a quarter of the way into empty space
   let ending = null;              // Phoenix A, the wormhole, the view from outside, the credits
   const QUARTER = LEVEL.emptyFrom + (LEVEL.emptyTo - LEVEL.emptyFrom) / 4;
+  const QUARTER_PLAT = plats.findIndex(p => p.y >= QUARTER && !p.move && p.type === 'normal');   // where you meet the other you
   const BH_Y = LEVEL.top + 150;   // the middle of Phoenix A, just above the last platform
   const keys = {};
   let jumpLatch = false, touchUI = TOUCH;
@@ -758,29 +759,34 @@
       if (t > HOLE - 0.5) { g.fillStyle = `rgba(255,255,255,${1 - (HOLE - t) / 0.5})`; g.fillRect(0, 0, VIEW_W, VIEW_H); }
       return;
     }
-    if (t < WATCH + 1) {   // from outside, just behind the wall: you, floating in empty space
-      const w = t - HOLE;
-      g.fillStyle = '#5c5c70';
-      for (let n = 0; n < 14; n++) g.fillRect(Math.floor((hash(n + 50) * VIEW_W + w * 2 * (1 + hash(n))) % VIEW_W), Math.floor(hash(n + 70) * VIEW_H), 1, 1);
-      // you drift out from the wall to the right, like the other you did
-      const x = Math.round(Math.max(26, Math.round(VIEW_W * 0.18)) + 20 + Math.min(1, w / 30) * VIEW_W * 0.5), y = Math.round(cy - 6 + Math.sin(w * 0.8) * 5);
-      const gone = w > 28 ? (w - 28) / 2 : 0;
-      if (gone < 1) drawSprite(x, y, Math.floor(w / 5) % 3 === 2 ? 'idle' : 'fall', Math.floor(w / 7) % 2 ? -1 : 1, gone);
+    if (t < WATCH + 1) {
+      // The same scene as a quarter of the way into empty space, from the other side: a climber stands on that
+      // platform looking out, and you are the one floating outside the right wall. You watch them, then you drift
+      // away to the right and come apart, the way the other you did.
+      const w = t - HOLE, P = plats[QUARTER_PLAT], camWas = cam, rtWas = rt;
+      cam = Math.round(Math.max(-16, P.y - VIEW_H * 0.35) - padBottom());
+      rt = s.t + w;   // the moving platforms keep moving
+      drawSky(); drawScenery(); drawWalls();
+      const k0 = Math.floor((cam - 32) / 64), k1 = Math.floor((cam + VIEW_H + 32) / 64);
+      drawStamp++;
+      for (let k = k0; k <= k1; k++) for (const i of LEVEL.buckets[k] || []) if (drawnAt[i] !== drawStamp) { drawnAt[i] = drawStamp; drawPlatform(plats[i], i); }
+      drawNotes();
+      // the climber, looking out at you
+      const climberX = ox + Math.round(P.x + P.w / 2 - PW / 2);
+      drawSprite(climberX, sy(P.y) - PH, 'idle', 1);
+      // you, where the other you floated
+      const outside = VIEW_W - (ox + WORLD_W + 8) >= 22, x0 = outside ? ox + WORLD_W + 8 + 10 : ox + WORLD_W - 12;
+      const x = Math.round(x0 + (w > 22 ? (w - 22) * 14 : 0)), y = sy(P.y + 26) - PH + Math.round(Math.sin(w * 1.6) * 2);
+      const gone = w > 27 ? (w - 27) / 2.5 : 0;
+      if (gone < 1) drawSprite(x, y, w > 22 ? 'fall' : 'idle', w > 22 ? 1 : -1, gone);
       if (gone > 0 && !e.faded) { e.faded = true; beep(523, 2.2, -260, 0.05, 'sine'); setTimeout(() => beep(392, 2.4, -200, 0.035, 'sine'), 700); }
-      // one line, typed out slowly, gone again before you are
-      const LINE = 'YOU WENT AS HIGH AS ANYONE CAN GO.', shown = Math.floor(Math.max(0, w - 8) * 3);
-      if (w > 8 && w < 26) {
-        const fade = w > 24 ? (26 - w) / 2 : 1;
-        text(LINE.slice(0, shown), Math.round(VIEW_W * 0.59) - Math.floor(textW(LINE) / 2), Math.round(cy + 26), `rgba(200,200,216,${fade})`, 1, 'left', false);
+      // one line, typed out slowly, gone again before you drift away
+      const LINE = 'YOU WENT AS HIGH AS ANYONE CAN GO.', shown = Math.floor(Math.max(0, w - 5) * 3);
+      if (w > 5 && w < 21) {
+        const fade = w > 19 ? (21 - w) / 2 : 1, lx = ox + Math.round(WORLD_W / 2) - Math.floor(textW(LINE) / 2);
+        text(LINE.slice(0, shown), lx, Math.min(VIEW_H - 12, sy(P.y) + 30), `rgba(200,200,216,${fade})`, 1, 'left', false);
       }
-      // the wall in front of you, seen side-on: you're standing behind it, looking past its edge
-      const wallW = Math.max(26, Math.round(VIEW_W * 0.18));
-      for (let by = -(Math.floor(w * 3) % 8); by < VIEW_H; by += 8) {
-        const [body, top, dark] = MAT.void;
-        g.fillStyle = body; g.fillRect(0, by, wallW, 8);
-        g.fillStyle = dark; g.fillRect(0, by + 7, wallW, 1); g.fillRect(wallW - 1, by, 1, 8);
-        g.fillStyle = top; for (let bx = (by / 8) % 2 ? 2 : 6; bx < wallW - 3; bx += 8) g.fillRect(bx, by + 3, 2, 1);
-      }
+      cam = camWas; rt = rtWas;
       if (w < 0.6) { g.fillStyle = `rgba(255,255,255,${1 - w / 0.6})`; g.fillRect(0, 0, VIEW_W, VIEW_H); }
       return;
     }

@@ -316,7 +316,7 @@ The game always fills the window. The tower stays the same width on every screen
 | Oort Cloud | The edge of the solar system: moving ice and springs |
 | Empty Space | 17.5 km of almost nothing, with a checkpoint every 3.5 km. A quarter of the way in, someone who looks just like you watches from outside the wall, then drifts off to the right and comes apart, the way you will at the end |
 
-Each zone past Earth is 3 to 3.8 km, and its planet drifts past in the background. At 50 km is **Phoenix A**, a supermassive black hole you can see growing for the last 600 m. Land on the last platform and it pulls you in, through a wormhole, and out into empty space: you watch yourself from outside the wall for 30 seconds, drifting right until you come apart, then the credits roll.
+Each zone past Earth is 3 to 3.8 km, and its planet drifts past in the background. At 50 km is **Phoenix A**, a supermassive black hole you can see growing for the last 600 m. Land on the last platform and it pulls you in, through a wormhole, and out into empty space: you're back where you met the other you, but now you are the one outside the right wall, watching a climber on that platform, until you drift away to the right and come apart, then the credits roll.
 
 Someone climbed this before you. Their signs hang over the platforms on the way up, getting lonelier as they go, starting with a warning that flickers in the Storm. The replica in empty space is them, and the last sign is waiting on the top platform. While you float at the end, one line types itself out, and a soft falling note plays as you fade. The signs are `NOTES` in `games/only-up/game.js`: change a height or a line there.
 
