@@ -104,7 +104,9 @@
   const QUARTER_PLAT = plats.findIndex(p => p.y >= QUARTER && !p.move && p.type === 'normal');   // where you meet the other you
   const BH_Y = LEVEL.top + 150;   // the middle of Phoenix A, just above the last platform
   const keys = {};
-  let jumpLatch = false, touchUI = TOUCH;
+  // jumpPending: a touch jump that hasn't jumped yet. While that finger stays down it keeps asking, so pressing
+  // early before you land still jumps the moment you land, instead of being lost after 80 ms.
+  let jumpLatch = false, jumpPending = false, touchUI = TOUCH;
   const touches = new Map();
   // the 50 km tower has its own best time; onlyup:bestTime was the old 1.7 km tower's
   let bestTime = store.get('best50', 0), muted = store.get('muted', false);
@@ -202,57 +204,94 @@
   addEventListener('keyup', e => { keys[e.code] = false; });
   addEventListener('blur', () => {
     for (const k in keys) keys[k] = false;
-    touches.clear();
+    touches.clear(); jumpPending = false;
     if (s && !s.won) { paused = true; save(); }
   });
   addEventListener('pagehide', save);
 
-  // Touch: two arrow buttons bottom-left move, and a touch anywhere else jumps (a JUMP button bottom-right shows where).
-  // Button rects are in CSS pixels; a finger can slide from one arrow to the other without lifting.
+  // Touch: the bottom-left corner moves (the arrow buttons show where), and a touch anywhere else jumps (a JUMP button
+  // bottom-right shows where). Button rects are in CSS pixels. They sit clear of the screen edges, where Android's
+  // back and home swipes start: a thumb there gets taken by the phone, and the button seems to stop working.
   function buttons() {
     const b = Math.round(Math.max(56, Math.min(88, Math.min(innerWidth, innerHeight) * 0.18)));
-    const m = 14, y = innerHeight - m - b - 8;
+    const m = 22, y = innerHeight - 30 - b;
     return {
       left: { x: m, y, w: b, h: b },
       right: { x: m + b + 10, y, w: b, h: b },
       jump: { x: innerWidth - m - b * 1.3, y, w: b * 1.3, h: b },
     };
   }
-  function inRect(r, x, y, slop = 0) { return x >= r.x - slop && x <= r.x + r.w + slop && y >= r.y - slop && y <= r.y + r.h + slop; }
-  function touchZone(e) {
-    const bt = buttons();
-    if (inRect(bt.left, e.clientX, e.clientY, 8)) return 'left';
-    if (inRect(bt.right, e.clientX, e.clientY, 8)) return 'right';
-    return 'jump';
+  // Which way a finger at (x, y) walks, or null if it's outside the move corner. The whole corner counts, gaps and
+  // edges included, split halfway between the two arrows, so a thumb that lands a little off an arrow still walks
+  // (it used to jump instead) and can slide from one arrow to the other without lifting.
+  function moveDir(x, y) {
+    const bt = buttons(), slop = 24;
+    if (x > bt.right.x + bt.right.w + slop || y < bt.left.y - slop) return null;
+    return x < (bt.left.x + bt.left.w + bt.right.x) / 2 ? 'left' : 'right';
   }
+  // no R or M keys on a phone: tap those lines of the pause screen instead
+  function pauseTap(clientY) {
+    const line = pauseLineAt(clientY / scale);
+    if (line === 'reset') { if (confirmReset) { fresh(); paused = false; confirmReset = false; } else confirmReset = true; }
+    else if (line === 'sound') { muted = !muted; store.set('muted', muted); }
+    else { paused = false; confirmReset = false; }
+  }
+  // Fingers are read with touch events, not pointer events. On Android's WebView (the app) they arrive at once, a
+  // second finger is never mistaken for the start of a gesture, and every event lists all the fingers still down,
+  // so a finger whose lift went missing can't leave a button stuck or block the next press.
+  const TOUCH_EVENTS = 'ontouchstart' in window;
+  function forgetLifted(e) {
+    const down = new Set();
+    for (const t of e.touches) down.add(t.identifier);
+    for (const id of [...touches.keys()]) if (!down.has(id)) touches.delete(id);
+    if (!touching('jump')) jumpPending = false;
+  }
+  cv.addEventListener('touchstart', e => {
+    e.preventDefault();   // no long-press menu, zoom, or mouse events made up from the touch
+    touchUI = true;
+    forgetLifted(e);
+    if (s.won) return endingKey();
+    if (paused) return pauseTap(e.changedTouches[0].clientY);
+    for (const t of e.changedTouches) {
+      const z = moveDir(t.clientX, t.clientY) || 'jump';
+      touches.set(t.identifier, z);
+      if (z === 'jump') { jumpLatch = true; jumpPending = true; }
+    }
+  }, { passive: false });
+  cv.addEventListener('touchmove', e => {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      const z = touches.get(t.identifier);
+      if (z === 'left' || z === 'right') touches.set(t.identifier, moveDir(t.clientX, t.clientY) || z);   // a jump stays a jump
+    }
+  }, { passive: false });
+  cv.addEventListener('touchend', forgetLifted);
+  cv.addEventListener('touchcancel', forgetLifted);
+
+  // Pointer events: the mouse, and a pen or touch screen in a browser without touch events. Fingers that touch
+  // events already handle are skipped, or their ids would mix with the touch ids.
+  const ownPointer = e => e.pointerType !== 'mouse' && !(e.pointerType === 'touch' && TOUCH_EVENTS);
   cv.addEventListener('pointerdown', e => {
     if (e.pointerType === 'mouse') {
       if (s.won) endingKey(); else if (paused) { paused = false; confirmReset = false; }
       return;
     }
+    if (!ownPointer(e)) return;
     touchUI = true;
     if (s.won) return endingKey();
-    if (paused) {
-      // no R or M keys on a phone: tap those lines of the pause screen instead
-      const line = pauseLineAt(e.clientY / scale);
-      if (line === 'reset') { if (confirmReset) { fresh(); paused = false; confirmReset = false; } else confirmReset = true; }
-      else if (line === 'sound') { muted = !muted; store.set('muted', muted); }
-      else { paused = false; confirmReset = false; }
-      return;
-    }
-    const z = touchZone(e);
-    touches.set(e.pointerId, z);
-    if (z === 'jump') jumpLatch = true;
+    if (paused) return pauseTap(e.clientY);
+    const z = moveDir(e.clientX, e.clientY) || 'jump';
+    touches.set('p' + e.pointerId, z);
+    if (z === 'jump') { jumpLatch = true; jumpPending = true; }
   });
   cv.addEventListener('pointermove', e => {
-    const z = touches.get(e.pointerId);
-    if (z !== 'left' && z !== 'right') return;   // a jump stays a jump wherever the finger goes
-    const bt = buttons();
-    if (inRect(bt.left, e.clientX, e.clientY, 8)) touches.set(e.pointerId, 'left');
-    else if (inRect(bt.right, e.clientX, e.clientY, 8)) touches.set(e.pointerId, 'right');
+    if (!ownPointer(e)) return;
+    const z = touches.get('p' + e.pointerId);
+    if (z === 'left' || z === 'right') touches.set('p' + e.pointerId, moveDir(e.clientX, e.clientY) || z);
   });
-  addEventListener('pointerup', e => touches.delete(e.pointerId));
-  addEventListener('pointercancel', e => touches.delete(e.pointerId));
+  const pointerUp = e => { if (ownPointer(e)) { touches.delete('p' + e.pointerId); if (!touching('jump')) jumpPending = false; } };
+  addEventListener('pointerup', pointerUp);
+  addEventListener('pointercancel', pointerUp);
   function touching(z) { for (const v of touches.values()) if (v === z) return true; return false; }
 
   // Android app only: with the phone sideways, the phone's own volume buttons walk left and right.
@@ -268,7 +307,15 @@
     try { if (volumeBridge) volumeBridge.setActive(on); } catch {}
   }
   addEventListener('volumekey', e => { if (volumeOn) vol[e.detail.key] = e.detail.down; });
-  addEventListener('pagehide', () => setVolumeKeys(false));
+  // Also Android app only: while climbing, the bottom of the left and right screen edges stop starting Android's
+  // back swipe, so a thumb on the arrows or JUMP sliding sideways isn't taken by the phone.
+  let edgeOn = false;
+  function setEdgeLock(on) {
+    if (on === edgeOn) return;
+    edgeOn = on;
+    try { if (volumeBridge && volumeBridge.setEdgeLock) volumeBridge.setEdgeLock(on); } catch {}
+  }
+  addEventListener('pagehide', () => { setVolumeKeys(false); setEdgeLock(false); });
   // The button nearer the player's left hand moves left. Phones have them on the right edge, volume up nearer the
   // top, so with the top turned to the left (angle 90) volume up is on the left; turned the other way (270) it flips.
   function volumeLeftRight() {
@@ -284,11 +331,13 @@
     const right = keys.ArrowRight || keys.KeyD || touching('right') || volRight;
     const held = keys.Space || keys.ArrowUp || keys.KeyW || touching('jump');
     // flying: off whatever you stand on and rising, as long as jump is held; gravity takes over again when you let go
-    if (FLY && held) { flyHold += STEP; s.on = -1; s.vy = flySpeed(); s.cuttable = false; s.coyote = 0; s.buffer = 0; jumpLatch = false; }
+    if (!touching('jump')) jumpPending = false;
+    if (FLY && held) { flyHold += STEP; s.on = -1; s.vy = flySpeed(); s.cuttable = false; s.coyote = 0; s.buffer = 0; jumpLatch = false; jumpPending = false; }
     else flyHold = 0;
     const wasOn = s.on, vyBefore = s.vy;
-    step(s, LEVEL, STEP, left, right, held, jumpLatch);
+    step(s, LEVEL, STEP, left, right, held, jumpLatch || jumpPending);
     jumpLatch = false;
+    if (s.jumped) jumpPending = false;
     if (s.jumped) { beep(330, 0.1, 280); dust(s.x + PW / 2, s.y, 4); }
     if (s.touch >= 0) {
       const p = plats[s.touch];
@@ -827,7 +876,9 @@
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     // volume buttons are controls only while actually climbing with the phone sideways
-    setVolumeKeys(!paused && !s.won && innerWidth > innerHeight && document.visibilityState === 'visible');
+    const climbing = !paused && !s.won && document.visibilityState === 'visible';
+    setVolumeKeys(climbing && innerWidth > innerHeight);
+    setEdgeLock(climbing);
     if (!paused && !s.won) {
       acc += dt;
       while (acc >= STEP && !s.won) { acc -= STEP; before.s = s; before.x = s.x; before.y = s.y; tick(); }
