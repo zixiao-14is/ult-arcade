@@ -2,7 +2,7 @@
 // kind 'temp': banned for `hours` (1 hour to 1 year), then it lifts by itself. 'perm': banned until unbanned.
 // 'none': unban. A ban is on the visitor number, which is also the account: it holds on every device that account
 // signs in on, and the arcade shows the ban screen within 30 s (its next ping).
-const { redis, body, send, isAdmin, adminReady, banOf } = require('../_lib');
+const { redis, body, send, isAdmin, adminReady, banOf, isAdminId } = require('../_lib');
 
 module.exports = async (req, res) => {
   if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
@@ -14,6 +14,7 @@ module.exports = async (req, res) => {
     if (!(id > 0)) return send(res, 400, { error: 'Which visitor?' });
     const [exists] = await redis(['GET', 'ult:v:' + id]);
     if (!exists) return send(res, 404, { error: 'No visitor with that number.' });
+    if (await isAdminId(id)) return send(res, 400, { error: "That's the admin." });
     const key = 'ult:ban:' + id, reason = String(b.reason || '').slice(0, 200), at = Date.now();
     if (b.kind === 'none') await redis(['DEL', key]);
     else if (b.kind === 'perm') await redis(['SET', key, JSON.stringify({ kind: 'perm', reason, at })]);

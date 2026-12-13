@@ -11,6 +11,7 @@
 //   ult:seen:<number>    who is on the site right now: { t, game, device, name }, gone 75 s after the last ping
 //   ult:cheats:<number>  cheats the admin switched on for that player ({ god, fly, start, ... }); the arcade applies them
 //   ult:gone:<number>    that number was deleted by the admin: its tokens no longer count, and it never comes back
+//   ult:admin:id         the admin's own player number (see adminPlayer below); its ult:v record has admin: true
 // The admin password is the private Vercel setting ADMIN_PASSWORD (never in the code); the username is "admin"
 // unless ADMIN_USER says otherwise.
 const crypto = require('crypto');
@@ -212,5 +213,28 @@ async function tokenId(token) {
   return gone ? { gone: true } : { id };
 }
 
+// ---- the admin as a player ----
+// The admin has a visitor number of its own (ult:admin:id), made the first time the admin logs in, with name ADMIN
+// and admin: true in its record. Every admin log-in (the arcade's or /admin's) gets a new token for it, so the admin
+// plays as ADMIN, shows as ADMIN on /admin, and has its progress saved and synced like an account. No player can
+// sign up as "admin" (ult-shared.js), and the admin's number can't be banned or deleted.
+const ADMIN_NAME = 'ADMIN';
+async function adminId() {
+  const [have] = await redis(['GET', 'ult:admin:id']);
+  if (have) return have;
+  const [id] = await redis(['INCR', 'ult:count']);
+  const [ok] = await redis(['SET', 'ult:admin:id', String(id), 'NX']);
+  if (ok !== 'OK') return (await redis(['GET', 'ult:admin:id']))[0];   // made by another log-in at the same moment
+  await redis(['SET', 'ult:v:' + id, JSON.stringify({ id: +id, first: Date.now(), visits: 0, stats: null, name: ADMIN_NAME, admin: true })]);
+  return String(id);
+}
+async function adminPlayer() {
+  const id = await adminId(), token = newToken();
+  const [, raw] = await redis(['SET', 'ult:tok:' + sha(token), id], ['GET', 'ult:v:' + id]);
+  let v = {}; try { v = JSON.parse(raw) || {}; } catch {}
+  return { id: +id, name: ADMIN_NAME, token, stats: v.stats || null };
+}
+async function isAdminId(id) { const [a] = await redis(['GET', 'ult:admin:id']); return !!a && String(a) === String(id); }
+
 module.exports = { redis, sha, body, send, cors, tooMany, sessionCookie, isAdmin, checkLogin, adminReady,
-  hashPass, newPassword, passwordOk, validToken, newToken, banFrom, banOf, tokenId };
+  hashPass, newPassword, passwordOk, validToken, newToken, banFrom, banOf, tokenId, adminPlayer, isAdminId };

@@ -135,7 +135,7 @@
     set('ult:play', play);
     open = { id, since: Date.now() };
     inGame = true; watermark();
-    // a guest's first game is when its ULT ID is made; the admin plays without one
+    // a guest's first game is when its ULT ID is made; the admin plays as its ADMIN number (never a new guest ID)
     if (admin) ping(); else ensure().then(ping);
   }
   function closed() { addTime(); open = null; inGame = false; watermark(); send(true); ping(); }
@@ -177,7 +177,7 @@
   }
 
   async function start() {
-    if (admin) parkId();   // a device made admin before IDs were put away still had its guest ID
+    staleAdmin();
     watermark();
     if (!ONLINE) return;
     // a device that already has an ID (or a token still waiting for one) checks in; a new device waits until it needs one
@@ -200,12 +200,13 @@
     if (me) set('ult:visitor', me); else { try { localStorage.removeItem('ult:visitor'); } catch {} }
     watermark();
   }
-  // The admin: shown as ADMIN in the corner, and no ULT ID is used for it. The ID this device had before (a guest's,
-  // or an account's) is put away in ult:guest, like logging in to an account does, so it stops checking in and the
-  // admin page doesn't list the admin as that guest. Logging out (account.js) brings it back.
+  // The admin: shown as ADMIN in the corner. Logging in as the admin (account.js, or /admin in the same browser)
+  // switches this device to the admin's own player number, named ADMIN, which checks in and saves like an account,
+  // and puts this device's guest ID away in ult:guest until LOG OUT. Should the server not hand out that number,
+  // the guest ID is still put away, so the admin is never listed as a guest.
   function setAdmin(on) {
     admin = !!on;
-    if (admin) { set('ult:admin', { at: Date.now() }); parkId(); }
+    if (admin) { set('ult:admin', { at: Date.now() }); if (!(me && me.name)) parkId(); }
     else { try { localStorage.removeItem('ult:admin'); } catch {} }
     watermark();
   }
@@ -214,6 +215,15 @@
     if (me.id && me.token && !get('ult:guest')) set('ult:guest', me);
     me = null; lastSaved = 0;
     try { localStorage.removeItem('ult:visitor'); } catch {}
+  }
+  // A device made the admin by an older version has no ADMIN number: it couldn't save anything, and checked in as its
+  // guest ID. It goes back to being that guest, so logging in as the admin once more gives it the ADMIN number.
+  function staleAdmin() {
+    if (!admin || (me && me.name)) return;
+    admin = false;
+    try { localStorage.removeItem('ult:admin'); } catch {}
+    const g = get('ult:guest');
+    if (!me && g && g.id && g.token) { me = g; set('ult:visitor', me); try { localStorage.removeItem('ult:guest'); } catch {} }
   }
 
   root.Visitor = { start, opened, closed, hooks, collect, restore, post, send, syncNow, visit, ensure, switchTo, setAdmin,

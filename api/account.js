@@ -9,12 +9,12 @@
 //   do: 'logout'   { token }              -> { ok }    forgets that token on the server
 //
 // Logging in with the admin username and password (the Vercel settings, see _lib.js) works here too: it answers
-// { admin: true } and sets the same admin cookie as /admin's own log-in, so the arcade can open the admin page
-// already logged in. It doesn't change who you play as.
+// { admin: true, id, name: 'ADMIN', token, stats } and sets the same admin cookie as /admin's own log-in, so the
+// arcade can open the admin page already logged in. The device then plays as the admin's own number (adminPlayer).
 //
 // A banned account gets 403 { error, ban } instead. Usernames are checked by ult-shared.js (no spaces, no bad words)
 // and are unique however they're capitalised. Passwords: 6 to 72 characters, stored only as a scrypt hash.
-const { redis, sha, body, send, cors, tooMany, newPassword, passwordOk, validToken, newToken, banOf, checkLogin, adminReady, sessionCookie, tokenId } = require('./_lib');
+const { redis, sha, body, send, cors, tooMany, newPassword, passwordOk, validToken, newToken, banOf, checkLogin, adminReady, sessionCookie, tokenId, adminPlayer } = require('./_lib');
 const { checkName } = require('../ult-shared.js');
 
 const fail = (status, message, extra) => { throw Object.assign(new Error(message), { status, extra }); };
@@ -50,7 +50,7 @@ async function login(req, b) {
   const adminName = process.env.ADMIN_USER || 'admin';
   if (b.name.toLowerCase() === adminName.toLowerCase()) {   // the admin (no player account can have this name)
     if (!adminReady() || !checkLogin(adminName, b.pass)) fail(401, 'Wrong username or password.');
-    return { admin: true, headers: { 'set-cookie': sessionCookie() } };
+    return { admin: true, ...(await adminPlayer()), headers: { 'set-cookie': sessionCookie() } };
   }
   const [raw] = await redis(['GET', 'ult:user:' + b.name.toLowerCase()]);
   const user = json(raw);

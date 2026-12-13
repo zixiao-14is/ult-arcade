@@ -210,7 +210,7 @@
     busy(form, false);
     if (r.status === 403 && r.data.ban) return showBan(r.data.ban, r.data.name);
     if (r.status !== 200) return error(form, r.data.error || 'Something went wrong. Try again.');
-    if (r.data.admin) return adminDone(name, pass);
+    if (r.data.admin) return adminDone(name, pass, r.data);
     await remember(r.data.name, pass);
     const me = V.me();
     if (me && me.id && !me.name) set('ult:guest', me);   // this device's guest ID, to go back to after logging out
@@ -223,10 +223,18 @@
 
   // the admin logged in: the admin cookie is set (on the website), so the admin page opens already logged in.
   // The Android app runs on its own address, which can't hold the website's cookie: there the page asks again.
-  // This device then shows ADMIN, stays the admin until LOG OUT, and no ULT ID is made for it.
-  async function adminDone(name, pass) {
+  // This device then plays as the admin's own player number (d: id, token, name ADMIN, stats from the server), shows
+  // ADMIN, and has its progress saved and synced like an account until LOG OUT. Its guest ID is put away meanwhile.
+  async function adminDone(name, pass, d) {
     await remember(name, pass);
-    V.setAdmin(true);   // also puts away this device's guest ID, so the admin isn't listed as a guest (visitor.js)
+    const me = V.me();
+    if (me && me.id && !me.name) set('ult:guest', me);
+    if (d && d.token && d.id) {
+      V.restore(U.mergeStats(d.stats, V.collect()));   // like an account: the best of both is kept
+      V.switchTo({ id: d.id, token: d.token, name: d.name || 'ADMIN' });
+    }
+    V.setAdmin(true);
+    V.send(true);
     adminWindow(true);
   }
   function adminWindow(justIn) {
@@ -246,10 +254,9 @@
   // Logging out never makes a new ULT ID: the device goes back to the guest ID it had before logging in, if any,
   // and otherwise has none until it needs one (a game, or CONTINUE AS GUEST).
   async function logOut() {
-    if (V.isAdmin()) {
+    if (V.isAdmin()) {   // then on as for an account: forget the admin's token, back to this device's guest ID
       V.setAdmin(false);
       if (!root.Capacitor) V.post('/api/admin/logout', {});   // and the admin page's cookie
-      return close();
     }
     const me = V.me();
     if (me && me.token) V.post('/api/account', { do: 'logout', token: me.token });
