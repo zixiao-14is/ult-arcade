@@ -1,6 +1,6 @@
 {
   "name": "ult-arcade",
-  "version": "1.13.0",
+  "version": "1.14.0",
   "private": true,
   "description": "Packages the games in the folder above as a phone app with Capacitor.",
   "scripts": {
