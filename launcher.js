@@ -112,7 +112,7 @@
     text('ULT', VW / 2, y, C.gold, big, 'center');
     y += 5 * big + 10;
     text('ARCADE', VW / 2, y, C.text, 2, 'center');
-    text('BY ULT GAMES', VW / 2, y + 16, C.gold, 1, 'center');
+    text('BY ZIXIAO', VW / 2, y + 16, C.gold, 1, 'center');
     // a chunky bar that fills one block at a time, quickly at first and slower near the end
     const w = Math.min(120, VW - 40), bx = Math.floor((VW - w) / 2), by = Math.floor(VH * 0.68);
     const filled = Math.floor(SEGMENTS * (1 - (1 - f) * (1 - f)) + 0.0001);

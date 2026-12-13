@@ -177,6 +177,7 @@
   }
 
   async function start() {
+    if (admin) parkId();   // a device made admin before IDs were put away still had its guest ID
     watermark();
     if (!ONLINE) return;
     // a device that already has an ID (or a token still waiting for one) checks in; a new device waits until it needs one
@@ -199,11 +200,20 @@
     if (me) set('ult:visitor', me); else { try { localStorage.removeItem('ult:visitor'); } catch {} }
     watermark();
   }
-  // the admin: shown as ADMIN in the corner, and no ULT ID is made for it
+  // The admin: shown as ADMIN in the corner, and no ULT ID is used for it. The ID this device had before (a guest's,
+  // or an account's) is put away in ult:guest, like logging in to an account does, so it stops checking in and the
+  // admin page doesn't list the admin as that guest. Logging out (account.js) brings it back.
   function setAdmin(on) {
     admin = !!on;
-    if (admin) set('ult:admin', { at: Date.now() }); else { try { localStorage.removeItem('ult:admin'); } catch {} }
+    if (admin) { set('ult:admin', { at: Date.now() }); parkId(); }
+    else { try { localStorage.removeItem('ult:admin'); } catch {} }
     watermark();
+  }
+  function parkId() {
+    if (!me) return;
+    if (me.id && me.token && !get('ult:guest')) set('ult:guest', me);
+    me = null; lastSaved = 0;
+    try { localStorage.removeItem('ult:visitor'); } catch {}
   }
 
   root.Visitor = { start, opened, closed, hooks, collect, restore, post, send, syncNow, visit, ensure, switchTo, setAdmin,

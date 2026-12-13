@@ -226,13 +226,14 @@
   // This device then shows ADMIN, stays the admin until LOG OUT, and no ULT ID is made for it.
   async function adminDone(name, pass) {
     await remember(name, pass);
-    V.setAdmin(true);
+    V.setAdmin(true);   // also puts away this device's guest ID, so the admin isn't listed as a guest (visitor.js)
     adminWindow(true);
   }
   function adminWindow(justIn) {
-    const url = (root.Capacitor ? 'https://ult-arcade.vercel.app' : '') + '/admin';
+    // in the app the admin page opens inside the app; ?back tells it where its BACK TO THE ARCADE link should go
+    const url = root.Capacitor ? 'https://ult-arcade.vercel.app/admin?back=' + encodeURIComponent(location.origin) : '/admin';
     box.innerHTML = `<div class="box"><h2>ADMIN</h2>
-      <p class="sub" style="font-size:13px">${justIn ? "You're logged in as the admin." : 'Signed in as the admin on this device.'}${root.Capacitor ? ' The admin page opens in your browser; log in there too.' : ''}</p>
+      <p class="sub" style="font-size:13px">${justIn ? "You're logged in as the admin." : 'Signed in as the admin on this device.'}${root.Capacitor ? ' The admin page asks you to log in there too.' : ''}</p>
       <button class="go" type="button" data-admin>OPEN ADMIN PANEL</button>
       <button class="plain" type="button" data-out>LOG OUT</button>
       <button class="plain" type="button" data-close>BACK TO THE ARCADE</button></div>`;
