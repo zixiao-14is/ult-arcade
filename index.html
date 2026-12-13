@@ -40,6 +40,7 @@
 <script src="visitor.js"></script>
 <script src="account.js"></script>
 <script src="fps.js"></script>
+<script src="updater.js"></script>
 <script>
 // The games, in the order the arcade shows them. file is the game's page inside games/;
 // id picks the card's picture and colour in launcher.js (CARDS).
@@ -93,12 +94,27 @@ function closeGame() {
 addEventListener('message', e => { if (e.data === 'exit-game' && e.source === frame.contentWindow) closeGame(); });
 
 // Offline support for the home-screen version. Not for file:// (not allowed) or the Android app (already offline).
-if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !window.Capacitor) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !window.Capacitor) {
+  // updateViaCache 'none': the browser always asks the website for sw.js itself, never an old saved one
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+    // The installed app (computer or phone) can stay open for days. Every launch is already the newest version
+    // (sw.js fetches fresh files first), and this catches an update while it's open: back on screen after more than
+    // 30 minutes away, or every 3 hours, it reloads itself, but only on the arcade, never in the middle of a game.
+    let hiddenAt = 0, loadedAt = Date.now();
+    const refresh = () => { if (!onGameClosed && !document.querySelector('.ult-acc')) { reg.update().catch(() => {}); location.reload(); } };
+    addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+      else if (hiddenAt && Date.now() - hiddenAt > 30 * 60e3) refresh();
+    });
+    setInterval(() => { if (Date.now() - loadedAt > 3 * 3600e3 && document.visibilityState === 'visible') refresh(); }, 60e3);
+  }).catch(() => {});
+}
 
 ArcadeLauncher.start({ games: GAMES, open: openGame, close: closeGame, frame });
 Account.start({ onBan: closeGame, gameOpen: () => !!onGameClosed });   // sign up / log in / guest window, ban screen
 Visitor.start();   // ULT ID or username in the corner, stats and live pings for the admin page
 FpsCounter.start(frame);   // computers only: frame rate in the top-right corner (F3), settings button top left
+Updater.start();   // Android app only: offers a newer version from GitHub Releases
 </script>
 </body>
 </html>

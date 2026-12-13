@@ -1,5 +1,10 @@
 apply plugin: 'com.android.application'
 
+// The app's version comes from app/package.json ("version": "1.9.0" -> version 1.9, version code 10900), so it is
+// set in one place; app/scripts/release.js raises it. The in-app updater (updater.js) compares it with GitHub Releases.
+def ultVersion = new groovy.json.JsonSlurper().parse(file('../../package.json')).version
+def ultParts = ultVersion.tokenize('.').collect { it as int }
+
 android {
     namespace = "com.ultgames.arcade"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +12,8 @@ android {
         applicationId "com.ultgames.arcade"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 6
-        versionName "1.6"
+        versionCode ultParts[0] * 10000 + ultParts[1] * 100 + (ultParts[2] ?: 0)
+        versionName ultParts[2] ? ultVersion : "${ultParts[0]}.${ultParts[1]}"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,7 +21,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Every build is signed with the same key, app/signing/ult-arcade.keystore (never uploaded: *.keystore is in
+    // .gitignore). Android only installs an update over the app if both have the same key, so keep a copy of this
+    // file somewhere safe: without it, players would have to uninstall before the next version.
+    signingConfigs {
+        ult {
+            storeFile file('../../signing/ult-arcade.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.ult
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'

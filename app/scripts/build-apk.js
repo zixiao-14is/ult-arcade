@@ -14,6 +14,11 @@ const env = {
   GRADLE_USER_HOME: path.join(tools, 'gradle'),   // keep Gradle's downloads on E: with the rest of the tools
 };
 env.PATH = path.join(env.JAVA_HOME, 'bin') + path.delimiter + env.PATH;
+// every build is signed with the same key, or phones refuse to install it over the app they have (see app/android/app/build.gradle)
+if (!fs.existsSync(path.join(app, 'signing', 'ult-arcade.keystore'))) {
+  console.error('Missing app/signing/ult-arcade.keystore, the key every ULT Arcade build is signed with. Copy it back from your backup.');
+  process.exit(1);
+}
 fs.writeFileSync(path.join(android, 'local.properties'), `sdk.dir=${env.ANDROID_HOME.replace(/\\/g, '/')}\n`);
 
 // run it by its plain name from inside android/, since the shell would split a full path at the space in "Game project"

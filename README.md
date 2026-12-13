@@ -58,6 +58,7 @@ The choice is remembered (`localStorage` key `ult:uncap`) and starts with the ne
 ├── account.js                 Sign up / log in / guest window, ban screen
 ├── ult-shared.js              Username rules and bad-word filter, merging stats (page and server)
 ├── fps.js                     Computers only: FPS counter top right (F3 toggles it), settings (uncapped frame rate)
+├── updater.js                 Android app only: offers a newer version from GitHub Releases
 ├── manifest.webmanifest       Lets phones add the games to the home screen
 ├── sw.js                      Offline support for the home-screen version
 ├── icons/                     App icons (made by app/scripts/make-icons.js)
@@ -456,7 +457,24 @@ cd app
 npm run apk
 ```
 
-That copies the games into `app/www` and builds with the Java, Android SDK and Gradle in `.tools/`, without changing anything else on the computer. It's a debug build, signed with a development key: fine for installing on your own phones, but the Google Play Store needs a release build signed with your own key. The app is called ULT Arcade (package `com.ultgames.arcade`), set in `app/capacitor.config.json`. `npm run sync` copies the games in without building, and `node scripts/make-icons.js` redraws the app icon and start-up screen.
+That copies the games into `app/www` and builds with the Java, Android SDK and Gradle in `.tools/`, without changing anything else on the computer. It's a debug build: fine for installing on your own phones, but the Google Play Store needs a release build.
+
+#### Updates
+
+The app updates itself from this repository's [Releases](https://github.com/zixiao-14is/ult-arcade/releases). When it opens (and when it comes back on screen, at most once an hour) it checks for a newer release; if there is one, an **UPDATE AVAILABLE** window offers it, on the arcade, never during a game. **UPDATE** downloads the new APK inside the app and opens Android's installer, where you tap **Install**: Android never lets an app installed from a file replace itself without that one tap, and the first time it also asks you to allow installs from ULT Arcade. Progress is kept. (`updater.js` is the window; `MainActivity.java` downloads, checks that the file really is ULT Arcade and newer, and opens the installer.)
+
+To publish a new version, which every installed app then offers:
+
+```bash
+cd app
+npm run release -- 1.10 "What's new, in a sentence or two."
+```
+
+That sets the version in `app/package.json` (the app's version number comes from there: 1.10 is version code 11000), builds the APK, pushes, and makes the GitHub release `v1.10` with `ULT-Arcade.apk`.
+
+**The signing key.** Every build is signed with `app/signing/ult-arcade.keystore`, and Android only installs an update over the app if both were signed with the same key. The key is never uploaded (`*.keystore` is in `.gitignore`), so **keep a copy of that file somewhere safe** (a USB stick or a private cloud folder). Without it, a new build can't update the installed apps: everyone would have to uninstall and install again. Versions up to 1.6 were signed with another computer's key, so a phone with 1.6 or older has to uninstall once and install 1.9 or later by hand; from then on it updates itself.
+
+The website, and the website installed as an app (the browser's **Install** button on a computer, or Add to Home Screen on a phone), need none of this: `sw.js` fetches the newest files whenever there's a connection, so every launch is the latest version, and an app left open reloads itself on the arcade after it's been away for 30 minutes or open for 3 hours. The app is called ULT Arcade (package `com.ultgames.arcade`), set in `app/capacitor.config.json`. `npm run sync` copies the games in without building, and `node scripts/make-icons.js` redraws the app icon and start-up screen.
 
 ### iPhone
 
