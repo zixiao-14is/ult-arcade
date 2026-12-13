@@ -164,8 +164,11 @@
       if (e.key === 'Escape') { e.preventDefault(); closePanel(); }
     }, true);
 
+    // on the arcade the account button (account.js) has the top-right corner, so the counter sits just below it
+    const place = open => { el.style.top = `calc(${!open && root.Visitor && root.Visitor.online ? 46 : 8}px + env(safe-area-inset-top))`; };
+    place(false);
     show(load('ult:fps', true));
-    root.FpsCounter.gameOpen = open => { gear.style.display = open ? 'none' : ''; if (open) panel.classList.remove('open'); };
+    root.FpsCounter.gameOpen = open => { gear.style.display = open ? 'none' : ''; if (open) panel.classList.remove('open'); place(open); };
   }
 
   root.FpsCounter = { start, gameOpen() {} };

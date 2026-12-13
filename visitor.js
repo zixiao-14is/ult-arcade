@@ -1,8 +1,9 @@
 // Visitor numbers, accounts' names, live pings and stats for ULT Arcade.
-// The first time a browser (or the Android app) opens the arcade, the server gives it the next visitor number: its
-// ULT ID. It shows faintly in the bottom-right corner of the screen from then on, also inside the games. Once the
-// player signs up (account.js), their username shows there instead: the account keeps the same number and stats.
-// On the arcade (not in a game) that corner is a button that opens the account window.
+// A browser (or the Android app) gets the next visitor number from the server, its ULT ID, the first time it needs
+// one: when the player picks CONTINUE AS GUEST or SIGN UP, or opens a game. Not before, so a player who logs in to
+// an account (or as the admin) on a new device never leaves an unused number behind. The ID, or the username once
+// the player has an account, shows small in the bottom-right corner, also inside the games. It's only a label: the
+// account button top right (account.js) is where to log in, sign up or log out.
 // The arcade sends that visitor's game stats (best scores, attempts, time played per game) to the server, where the
 // admin page (/admin) shows them, and says "still here" every 30 s so /admin can show who is on the site right now.
 // No email or IP address is kept.
@@ -13,29 +14,26 @@
   const set = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
   let me = get('ult:visitor') || null;   // { id, token, name }: token proves to the server which number is ours
+  let admin = !!get('ult:admin');        // logged in as the admin on this device (until LOG OUT); makes no ULT ID
   let mark = null, open = null, lastSent = 0, inGame = false;
-  const hooks = { ban() {}, ready() {}, clickName() {} };   // set by account.js
+  const hooks = { ban() {}, ready() {}, changed() {} };   // set by account.js
 
-  const label = () => me && me.name ? me.name : 'ULT #' + String(me.id).padStart(6, '0');
+  const label = () => admin ? 'ADMIN' : me && me.name ? me.name : me && me.id ? 'ULT #' + String(me.id).padStart(6, '0') : '';
+  // small gradient text, no box; a soft shadow keeps it readable on light and dark screens
   function watermark() {
-    if (!me || !me.id) return;
     if (!mark) {
-      mark = document.createElement('button');
-      mark.type = 'button';
-      mark.style.cssText = 'position:fixed;z-index:30;right:calc(8px + env(safe-area-inset-right));' +
-        'bottom:calc(8px + env(safe-area-inset-bottom));font:bold 13px/1 Consolas,Menlo,monospace;letter-spacing:1px;margin:0;' +
-        'padding:4px 7px;border-radius:5px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.18);' +
-        'color:rgba(255,255,255,.62);text-shadow:0 1px 0 rgba(0,0,0,.8);touch-action:manipulation';
-      mark.addEventListener('click', () => { if (!inGame) hooks.clickName(); });
+      mark = document.createElement('div');
+      mark.setAttribute('aria-hidden', 'true');
+      mark.style.cssText = 'position:fixed;z-index:30;pointer-events:none;right:calc(7px + env(safe-area-inset-right));' +
+        'bottom:calc(5px + env(safe-area-inset-bottom));font:bold 11px/1 Consolas,Menlo,monospace;letter-spacing:1px;' +
+        'background:linear-gradient(90deg,#8fe3ff,#d0a8ff 55%,#ff9ad6);-webkit-background-clip:text;background-clip:text;' +
+        'color:transparent;filter:drop-shadow(0 1px 1px rgba(0,0,0,.9));white-space:nowrap';
       document.body.appendChild(mark);
     }
-    mark.textContent = label();
-    // a button on the arcade; inside a game it's only a label, so it never takes a click meant for the game
-    mark.style.pointerEvents = inGame ? 'none' : 'auto';
-    mark.style.cursor = inGame ? '' : 'pointer';
-    mark.tabIndex = inGame ? -1 : 0;
-    mark.title = inGame ? '' : me.name ? 'your account' : 'sign up or log in';
-    mark.setAttribute('aria-label', mark.title || label());
+    const t = label();
+    mark.textContent = t;
+    mark.style.display = t ? '' : 'none';
+    hooks.changed();
   }
 
   // every game's numbers this device has, read from what the games already save
@@ -98,7 +96,9 @@
     p.opens++;
     set('ult:play', play);
     open = { id, since: Date.now() };
-    inGame = true; watermark(); ping();
+    inGame = true; watermark();
+    // a guest's first game is when its ULT ID is made; the admin plays without one
+    if (admin) ping(); else ensure().then(ping);
   }
   function closed() { addTime(); open = null; inGame = false; watermark(); send(true); ping(); }
 
@@ -122,11 +122,26 @@
     return null;
   }
 
+  // This device's ULT ID, made now if it hasn't got one yet. Every caller at once shares the one request.
+  let making = null;
+  function ensure() {
+    if (me && me.id && me.token) return Promise.resolve(me);
+    if (!ONLINE) return Promise.resolve(null);
+    return making || (making = visit().then(r => {
+      making = null;
+      if (r) { hooks.ban(r.ban || null); if (!r.ban) send(true); }
+      return r ? me : null;
+    }));
+  }
+
   async function start() {
     watermark();
     if (!ONLINE) return;
-    const r = await visit();
-    if (r) { hooks.ban(r.ban || null); if (!r.ban) { send(true); hooks.ready(me); } }
+    // a device that already has an ID (or a token still waiting for one) checks in; a new device waits until it needs one
+    if (me && me.token) {
+      const r = await visit();
+      if (r) { hooks.ban(r.ban || null); if (!r.ban) { send(true); hooks.ready(me); } }
+    } else hooks.ready(null);
     addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') { addTime(); send(true, true); } else ping();
     });
@@ -141,6 +156,13 @@
     if (me) set('ult:visitor', me); else { try { localStorage.removeItem('ult:visitor'); } catch {} }
     watermark();
   }
+  // the admin: shown as ADMIN in the corner, and no ULT ID is made for it
+  function setAdmin(on) {
+    admin = !!on;
+    if (admin) set('ult:admin', { at: Date.now() }); else { try { localStorage.removeItem('ult:admin'); } catch {} }
+    watermark();
+  }
 
-  root.Visitor = { start, opened, closed, hooks, collect, restore, post, send, visit, switchTo, me: () => me, online: ONLINE };
+  root.Visitor = { start, opened, closed, hooks, collect, restore, post, send, visit, ensure, switchTo, setAdmin,
+    me: () => me, isAdmin: () => admin, inGame: () => inGame, online: ONLINE };
 })(window);

@@ -1,10 +1,12 @@
 // Accounts on ULT Arcade: the sign-up / log-in window, the account window, and the ban screen.
 //
-// Every browser starts as a guest with a ULT ID (visitor.js). Until it has an account, this window opens once per
-// visit with three choices: SIGN UP (pick a username and password), LOG IN (an account made before, maybe on another
-// device) or CONTINUE AS GUEST (keep playing as the ULT ID). Signing up turns the ULT ID itself into the account, so
-// nothing is lost: the username just shows where the ULT ID did. Logging in on a device brings the account's best
-// scores there too (the best of both are kept). The bottom-right name button opens the window again any time.
+// Every browser starts as a guest (visitor.js makes its ULT ID when it's first needed). Until it's logged in, this
+// window opens once per visit with three choices: SIGN UP (pick a username and password), LOG IN (an account made
+// before, maybe on another device, or the admin) or CONTINUE AS GUEST (keep playing as the ULT ID). Signing up turns
+// the ULT ID itself into the account, so nothing is lost: the username just shows where the ULT ID did. Logging in on
+// a device brings the account's best scores there too (the best of both are kept). Logged in, it never opens by
+// itself. The account button in the top-right corner of the arcade opens it any time: LOG IN / SIGN UP for a guest,
+// the username (or ADMIN) once logged in, with LOG OUT inside.
 //
 // Usernames: see ult-shared.js (no spaces, no bad words). The browser is asked to save the username and password
 // (its password manager), and this device stays signed in until LOG OUT.
@@ -48,6 +50,13 @@
       background:#0b0b1a;color:#e6e6e6;border:2px solid #2e2e58;cursor:pointer}
     .ult-acc button:focus-visible{outline:2px solid #ffd76a;outline-offset:1px}
     .ult-acc .who{font-size:20px;color:#ffd76a;margin:6px 0 2px;word-break:break-all}
+    .ult-me{position:fixed;z-index:20;right:calc(6px + env(safe-area-inset-right));top:calc(6px + env(safe-area-inset-top));
+      height:34px;max-width:min(46vw,220px);padding:0 11px;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+      font:bold 12px/30px Consolas,Menlo,monospace;letter-spacing:1px;color:#e6e6e6;background:rgba(0,0,0,.5);
+      border:2px solid rgba(255,255,255,.35);cursor:pointer;touch-action:manipulation}
+    .ult-me:hover,.ult-me:focus-visible{border-color:#7fd7ff;outline:none}
+    .ult-me.guest{color:#0b0b1a;background:#7fd7ff;border-color:#7fd7ff}
+    .ult-me.admin{color:#ffd76a}
     .ult-ban{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:#0b0b1a;padding:16px;
       box-sizing:border-box;font:15px/1.5 Consolas,Menlo,monospace;color:#e6e6e6;text-align:center}
     .ult-ban h1{margin:0 0 10px;font-size:34px;letter-spacing:6px;color:#ff7b7b}
@@ -68,12 +77,33 @@
     e.stopPropagation();
     if (e.key === 'Escape' && !banned) { e.preventDefault(); guest(); }
   }
-  function guest() { ss.set('ult:asked', '1'); close(); }
+  // playing as a guest is when a new device's ULT ID is made
+  function guest() { ss.set('ult:asked', '1'); close(); if (!V.isAdmin()) V.ensure(); }
+
+  // ---------- the account button, top right of the arcade ----------
+  let btn = null;
+  function button() {
+    if (!V.online) return;
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ult-me';
+      btn.addEventListener('click', () => { btn.blur(); if (!banned) openWindow(); });
+      // Enter or Space on the button is for the button, not for the arcade's card picker behind it
+      btn.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
+      document.body.appendChild(btn);
+    }
+    const me = V.me() || {}, admin = V.isAdmin();
+    btn.textContent = admin ? 'ADMIN' : me.name ? me.name : 'LOG IN / SIGN UP';
+    btn.className = 'ult-me' + (admin ? ' admin' : me.name ? '' : ' guest');
+    btn.title = admin || me.name ? 'your account' : 'log in or make an account';
+    btn.setAttribute('aria-label', btn.title);
+    btn.style.display = V.inGame() || banned ? 'none' : '';   // only on the arcade, never over a game
+  }
 
   function openWindow(tab) {
     close();
-    const me = V.me();
-    if (!me || !me.id) return;
+    const me = V.me() || {};
     box = document.createElement('div');
     box.className = 'ult-acc';
     box.setAttribute('role', 'dialog');
@@ -81,10 +111,12 @@
     box.setAttribute('aria-label', 'account');
     document.body.appendChild(box);
     addEventListener('keydown', keys, true);
+    if (V.isAdmin()) return adminWindow();
     if (me.name) return signedIn(me);
+    const who = me.id ? id6(me.id) : 'a guest', yours = me.id ? `Your ${id6(me.id)} scores` : 'Your scores on this device';
     box.innerHTML = `<div class="box">
       <h2>ULT ARCADE</h2>
-      <p class="sub">You're playing as <b>${id6(me.id)}</b>. Make an account to keep a name and take your scores to other devices.</p>
+      <p class="sub">You're playing as <b>${who}</b>. Make an account to keep a name and take your scores to other devices.</p>
       <div class="tabs"><button type="button" data-tab="up">SIGN UP</button><button type="button" data-tab="in">LOG IN</button></div>
       <form data-form="up" autocomplete="on">
         <label for="ult-up-name">Username</label>
@@ -96,7 +128,7 @@
         <input id="ult-up-pass2" type="password" autocomplete="new-password" maxlength="72" required>
         <div class="err" role="alert"></div>
         <button class="go" type="submit">SIGN UP</button>
-        <p class="sub" style="margin:8px 0 0">Your ${id6(me.id)} scores stay: your username takes the ID's place.</p>
+        <p class="sub" style="margin:8px 0 0">${yours} stay: your username takes the ID's place.</p>
       </form>
       <form data-form="in" autocomplete="on" hidden>
         <label for="ult-in-name">Username</label>
@@ -106,7 +138,7 @@
         <div class="err" role="alert"></div>
         <button class="go" type="submit">LOG IN</button>
       </form>
-      <button class="plain" type="button" data-guest>CONTINUE AS GUEST (${id6(me.id)})</button>
+      <button class="plain" type="button" data-guest>CONTINUE AS GUEST${me.id ? ` (${id6(me.id)})` : ''}</button>
     </div>`;
     const q = s => box.querySelector(s);
     function show(t) {
@@ -157,7 +189,10 @@
       || (pass !== form.querySelector('#ult-up-pass2').value ? "The two passwords aren't the same." : '');
     if (why) return error(form, why);
     error(form); busy(form, true);
-    const me = V.me(), r = await V.post('/api/account', { do: 'register', token: me.token, name, pass });
+    const me = await V.ensure();   // the ULT ID that becomes the account (made now on a new device)
+    if (!me) { busy(form, false); return error(form, 'No connection to the server. Try again.'); }
+    if (banned) return busy(form, false);
+    const r = await V.post('/api/account', { do: 'register', token: me.token, name, pass });
     busy(form, false);
     if (r.status === 403 && r.data.ban) return showBan(r.data.ban);
     if (r.status !== 200) return error(form, r.data.error || 'Something went wrong. Try again.');
@@ -178,7 +213,7 @@
     if (r.data.admin) return adminDone(name, pass);
     await remember(r.data.name, pass);
     const me = V.me();
-    if (me && !me.name) set('ult:guest', me);   // this device's guest ID, to go back to after logging out
+    if (me && me.id && !me.name) set('ult:guest', me);   // this device's guest ID, to go back to after logging out
     // the account's best scores and this device's, merged, so nothing is lost either way
     V.restore(U.mergeStats(r.data.stats, V.collect()));
     V.switchTo({ id: r.data.id, token: r.data.token, name: r.data.name });
@@ -188,27 +223,41 @@
 
   // the admin logged in: the admin cookie is set (on the website), so the admin page opens already logged in.
   // The Android app runs on its own address, which can't hold the website's cookie: there the page asks again.
+  // This device then shows ADMIN, stays the admin until LOG OUT, and no ULT ID is made for it.
   async function adminDone(name, pass) {
     await remember(name, pass);
+    V.setAdmin(true);
+    adminWindow(true);
+  }
+  function adminWindow(justIn) {
     const url = (root.Capacitor ? 'https://ult-arcade.vercel.app' : '') + '/admin';
     box.innerHTML = `<div class="box"><h2>ADMIN</h2>
-      <p class="sub" style="font-size:13px">You're logged in as the admin${root.Capacitor ? '. The admin page opens in your browser; log in there too.' : ' for 12 hours. You still play as yourself.'}</p>
+      <p class="sub" style="font-size:13px">${justIn ? "You're logged in as the admin." : 'Signed in as the admin on this device.'}${root.Capacitor ? ' The admin page opens in your browser; log in there too.' : ''}</p>
       <button class="go" type="button" data-admin>OPEN ADMIN PANEL</button>
+      <button class="plain" type="button" data-out>LOG OUT</button>
       <button class="plain" type="button" data-close>BACK TO THE ARCADE</button></div>`;
     box.querySelector('[data-admin]').addEventListener('click', () => { if (root.Capacitor) root.open(url, '_system'); else location.href = url; });
+    box.querySelector('[data-out]').addEventListener('click', logOut);
     box.querySelector('[data-close]').addEventListener('click', close);
     box.querySelector('[data-admin]').focus();
   }
 
+  // Logging out never makes a new ULT ID: the device goes back to the guest ID it had before logging in, if any,
+  // and otherwise has none until it needs one (a game, or CONTINUE AS GUEST).
   async function logOut() {
+    if (V.isAdmin()) {
+      V.setAdmin(false);
+      if (!root.Capacitor) V.post('/api/admin/logout', {});   // and the admin page's cookie
+      return close();
+    }
     const me = V.me();
     if (me && me.token) V.post('/api/account', { do: 'logout', token: me.token });
     const g = get('ult:guest');
     try { localStorage.removeItem('ult:guest'); } catch {}
-    V.switchTo(g && g.token ? g : null);
+    V.switchTo(g && g.token && g.id ? g : null);
     close();
-    const r = await V.visit();   // back to this device's guest ID (or a new one)
-    if (r) showBan(r.ban || null);
+    if (g && g.id) { const r = await V.visit(); if (r) showBan(r.ban || null); }   // that guest ID's own ban, if any
+    else showBan(null);
   }
 
   function done(title, text) {
@@ -252,14 +301,16 @@
   function start(o) {
     opts = o || {};
     if (!V.online) return;
-    V.hooks.ban = b => showBan(b);
-    V.hooks.clickName = () => { if (!banned) openWindow(); };
-    // no account yet: ask once per visit, once the loading screen is over
-    V.hooks.ready = me => {
-      if (me.name || banned || ss.get('ult:asked')) return;
-      setTimeout(() => { if (!banned && !box && !(V.me() || {}).name && !(opts.gameOpen && opts.gameOpen())) openWindow('up'); },
+    V.hooks.ban = b => { showBan(b); button(); };
+    V.hooks.changed = button;
+    // a guest: ask once per visit, once the loading screen is over. Logged in (an account or the admin): never.
+    const loggedIn = () => V.isAdmin() || !!(V.me() || {}).name;
+    V.hooks.ready = () => {
+      if (loggedIn() || banned || ss.get('ult:asked')) return;
+      setTimeout(() => { if (!banned && !box && !loggedIn() && !ss.get('ult:asked') && !(opts.gameOpen && opts.gameOpen())) openWindow('up'); },
         Math.max(0, 2000 - (performance.now() - loadedAt)));
     };
+    button();
   }
 
   root.Account = { start, open: openWindow };
