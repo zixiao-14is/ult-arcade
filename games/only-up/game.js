@@ -81,8 +81,10 @@
     run2: [...HEAD, '.rrrrrr.', '.srrrrs.', '..rrrr..', '..bbbb..', '...bb...', '...bb...', '...kk...'],
     up: ['s.rrrr.s', 'r.rrrrrr', 'r.ssss.r', 'r.sskk.r', 'r.ssss.r', '.rrrrrr.', '..rrrr..', '..rrrr..', '..bbbb..', '.bb..bb.', '.kk..kk.', '........'],
     fall: [...HEAD, 's.rrrr.s', 'r.rrrr.r', '..rrrr..', '..bbbb..', '.b....b.', 'kk....kk', '........'],
+    crouch: ['........', '........', '........', '........', '..rrrr..', '.rrrrrrr', '..sskk..', '..ssss..', 'srrrrrrs', '.bbbbbb.', '.bb..bb.', 'kk....kk'],
   };
-  const pose = () => s.on < 0 ? (s.vy > 0 ? 'up' : 'fall') : Math.abs(s.vx) > 12 ? (Math.floor(s.t * 10) % 2 ? 'run1' : 'run2') : 'idle';
+  // crouching in mid-air tucks in (it's what keeps the wind off), so it shows the crouch too
+  const pose = () => s.crouch ? 'crouch' : s.on < 0 ? (s.vy > 0 ? 'up' : 'fall') : Math.abs(s.vx) > 12 ? (Math.floor(s.t * 10) % 2 ? 'run1' : 'run2') : 'idle';
   function drawPlayer(x, y) { drawSprite(x, y, pose(), s.face); }
   // gone: 0..1, how much of it has vanished (pixel by pixel)
   function drawSprite(x, y, v, face, gone = 0) {
@@ -172,11 +174,16 @@
   }
 
   // ---------- input ----------
-  const JUMP = { Space: 1, ArrowUp: 1, KeyW: 1 };
+  // Left Ctrl crouches. While it's held, the game keys mustn't also work as browser shortcuts (Ctrl+D bookmarks,
+  // Ctrl+A selects everything). Ctrl+W still closes the tab in most browsers, which no page can stop: jump with
+  // Space or the up arrow while crouching.
+  const JUMP = { Space: 1, ArrowUp: 1, KeyW: 1 }, CROUCH = 'ControlLeft';
+  const GAME_KEY = { ...JUMP, ArrowLeft: 1, ArrowRight: 1, ArrowDown: 1, KeyA: 1, KeyD: 1, [CROUCH]: 1 };
   addEventListener('keydown', e => {
     const k = e.code;
-    if (JUMP[k] || k === 'ArrowLeft' || k === 'ArrowRight' || k === 'ArrowDown') e.preventDefault();
+    if (JUMP[k] || k === 'ArrowLeft' || k === 'ArrowRight' || k === 'ArrowDown' || k === CROUCH || (e.ctrlKey && GAME_KEY[k])) e.preventDefault();
     if (e.repeat) return;
+    if (e.ctrlKey && (k === 'KeyM' || k === 'KeyF')) return;   // Ctrl+F is the browser's find, not fullscreen
     if (k === 'KeyM') { muted = !muted; store.set('muted', muted); return; }
     if (k === 'KeyF') {
       const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
@@ -215,14 +222,22 @@
   // Touch: the bottom-left corner moves (the arrow buttons show where), and a touch anywhere else jumps (a JUMP button
   // bottom-right shows where). Button rects are in CSS pixels. They sit clear of the screen edges, where Android's
   // back and home swipes start: a thumb there gets taken by the phone, and the button seems to stop working.
+  // CROUCH sits just left of JUMP, held down like the arrows.
   function buttons() {
     const b = Math.round(Math.max(56, Math.min(88, Math.min(innerWidth, innerHeight) * 0.18)));
-    const m = 22, y = innerHeight - 30 - b;
+    const m = 22, y = innerHeight - 30 - b, jx = innerWidth - m - b * 1.3;
     return {
       left: { x: m, y, w: b, h: b },
       right: { x: m + b + 10, y, w: b, h: b },
-      jump: { x: innerWidth - m - b * 1.3, y, w: b * 1.3, h: b },
+      jump: { x: jx, y, w: b * 1.3, h: b },
+      crouch: { x: jx - 10 - b, y, w: b, h: b },
     };
+  }
+  // What a finger landing at (x, y) does. CROUCH is checked first: on a narrow phone it sits close to the arrows.
+  function touchZone(x, y) {
+    const c = buttons().crouch;
+    if (x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h) return 'crouch';
+    return moveDir(x, y) || 'jump';
   }
   // Which way a finger at (x, y) walks, or null if it's outside the move corner. The whole corner counts, gaps and
   // edges included, split halfway between the two arrows, so a thumb that lands a little off an arrow still walks
@@ -256,7 +271,7 @@
     if (s.won) return endingKey();
     if (paused) return pauseTap(e.changedTouches[0].clientY);
     for (const t of e.changedTouches) {
-      const z = moveDir(t.clientX, t.clientY) || 'jump';
+      const z = touchZone(t.clientX, t.clientY);
       touches.set(t.identifier, z);
       if (z === 'jump') { jumpLatch = true; jumpPending = true; }
     }
@@ -283,7 +298,7 @@
     touchUI = true;
     if (s.won) return endingKey();
     if (paused) return pauseTap(e.clientY);
-    const z = moveDir(e.clientX, e.clientY) || 'jump';
+    const z = touchZone(e.clientX, e.clientY);
     touches.set('p' + e.pointerId, z);
     if (z === 'jump') { jumpLatch = true; jumpPending = true; }
   });
@@ -333,12 +348,13 @@
     const left = keys.ArrowLeft || keys.KeyA || touching('left') || volLeft;
     const right = keys.ArrowRight || keys.KeyD || touching('right') || volRight;
     const held = keys.Space || keys.ArrowUp || keys.KeyW || touching('jump');
+    const crouch = keys[CROUCH] || touching('crouch');
     // flying: off whatever you stand on and rising, as long as jump is held; gravity takes over again when you let go
     if (!touching('jump')) jumpPending = false;
     if (FLY && held) { flyHold += STEP; s.on = -1; s.vy = flySpeed(); s.cuttable = false; s.coyote = 0; s.buffer = 0; jumpLatch = false; jumpPending = false; }
     else flyHold = 0;
     const wasOn = s.on, vyBefore = s.vy;
-    step(s, LEVEL, STEP, left, right, held, jumpLatch || jumpPending);
+    step(s, LEVEL, STEP, left, right, held, jumpLatch || jumpPending, crouch);
     jumpLatch = false;
     if (s.jumped) jumpPending = false;
     if (s.jumped) { beep(330, 0.1, 280); dust(s.x + PW / 2, s.y, 4); }
@@ -630,11 +646,13 @@
     text('ONLY UP', VIEW_W / 2, y - 92 - 40 * (ui - 1), C.white, 4, 'center');
     text('NO CHECKPOINTS UNTIL ORBIT.', VIEW_W / 2, y - 58 - 30 * (ui - 1), C.white, ui, 'center');
     if (TOUCH) {
-      text('HOLD THE ARROWS TO MOVE.', ox + 8, y - 16 - 24 * ui, C.white, ui);
+      text('HOLD THE ARROWS TO MOVE.', ox + 8, y - 16 - 32 * ui, C.white, ui);
+      text('HOLD CROUCH TO DUCK.', ox + 8, y - 16 - 24 * ui, C.white, ui);
       text('TAP JUMP OR ANYWHERE', ox + 8, y - 16 - 16 * ui, C.white, ui);
       text('ELSE TO JUMP. BACK PAUSES.', ox + 8, y - 16 - 8 * ui, C.white, ui);
     } else {
-      text('ARROWS OR A D TO MOVE', ox + 8, y - 30, C.white);
+      text('ARROWS OR A D TO MOVE', ox + 8, y - 38, C.white);
+      text('LEFT CTRL TO CROUCH', ox + 8, y - 30, C.white);
       text('SPACE OR W TO JUMP', ox + 8, y - 22, C.white);
       text('ESC PAUSE  M SOUND  F FULLSCREEN', ox + 8, y - 14, C.white);
     }
@@ -668,11 +686,13 @@
       g.fillStyle = held ? 'rgba(255,255,255,.45)' : 'rgba(0,0,0,.35)'; g.fillRect(x, y, w, h);
       g.fillStyle = held ? C.white : 'rgba(255,255,255,.6)';
       g.fillRect(x, y, w, 1); g.fillRect(x, y + h - 1, w, 1); g.fillRect(x, y, 1, h); g.fillRect(x + w - 1, y, 1, h);
-      const size = label.length > 1 ? ui : 2 * ui;
+      let size = label.length > 1 ? ui : 2 * ui;
+      if (size > 1 && textW(label, size) > w - 4) size = 1;   // CROUCH at double size is too wide on a sideways phone
       text(label, x + w / 2, y + h / 2 - 2.5 * size, C.white, size, 'center');
     };
     box(bt.left, touching('left'), '<');
     box(bt.right, touching('right'), '>');
+    box(bt.crouch, touching('crouch'), 'CROUCH');
     box(bt.jump, touching('jump'), 'JUMP');
   }
   function panel(h) {

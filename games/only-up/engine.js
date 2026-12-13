@@ -7,7 +7,7 @@
   const WORLD_W = 320, PW = 8, PH = 12, STEP = 1 / 120;
   const PHYS = {
     gravity: 760, jumpV: 262, jumpCut: 0.45, maxFall: 320, springV: 420,
-    run: 92, groundAccel: 900, friction: 1100, airAccel: 620, airDrag: 120, iceAccel: 300, iceFriction: 140,
+    run: 92, crouchRun: 0.4, crouchWind: 0.25, groundAccel: 900, friction: 1100, airAccel: 620, airDrag: 120, iceAccel: 300, iceFriction: 140,
     coyote: 0.07, buffer: 0.08,        // seconds of forgiveness on leaving a ledge / pressing jump early
     crumbleHold: 1, crumbleBack: 4,    // seconds until a crumbling platform goes, and until it comes back
     fallMin: 64,                       // a drop bigger than this counts as a fall
@@ -173,7 +173,7 @@
 
   function newState() {
     return { x: 100, y: 0, vx: 0, vy: 0, on: 0, face: 1, t: 0, coyote: 0, buffer: 0, cuttable: false, cr: {},
-      lastGroundY: 0, best: 0, falls: 0, won: false, touch: -1, drop: 0, jumped: false, cp: -1, respawned: false, from: 0 };
+      lastGroundY: 0, best: 0, falls: 0, won: false, touch: -1, drop: 0, jumped: false, crouch: false, cp: -1, respawned: false, from: 0 };
   }
   function cloneState(s) { return { ...s, cr: { ...s.cr } }; }
 
@@ -181,7 +181,10 @@
 
   // Advance one tick. Afterwards s.touch is the platform landed on this tick (or -1), s.drop how far you just fell
   // (0 if it wasn't a fall) and s.jumped whether you jumped.
-  function step(s, lv, dt, left, right, held, pressed) {
+  // crouch: held down while standing, you duck and walk at crouchRun of full speed, for careful steps on small
+  // platforms, and you can still jump from a crouch. Held in the air, you tuck in and the wind (the Storm, Mars,
+  // Jupiter, Neptune) pushes you with only crouchWind of its strength. s.crouch is whether it's held.
+  function step(s, lv, dt, left, right, held, pressed, crouch = false) {
     const P = PHYS, plats = lv.plats;
     s.t += dt; s.touch = -1; s.drop = 0; s.jumped = false; s.respawned = false;
     if (s.on >= 0) s.from = s.on;   // the platform you're on is the one you'll jump from
@@ -194,9 +197,10 @@
     }
     const ground = s.on >= 0 ? plats[s.on] : null, ice = ground && ground.type === 'ice';
     const dir = (right ? 1 : 0) - (left ? 1 : 0);
+    s.crouch = !!crouch;
     if (dir) {
       s.face = dir;
-      s.vx = approach(s.vx, dir * P.run, (ground ? (ice ? P.iceAccel : P.groundAccel) : P.airAccel) * dt);
+      s.vx = approach(s.vx, dir * P.run * (s.crouch && ground ? P.crouchRun : 1), (ground ? (ice ? P.iceAccel : P.groundAccel) : P.airAccel) * dt);
     } else {
       s.vx = approach(s.vx, 0, (ground ? (ice ? P.iceFriction : P.friction) : P.airDrag) * dt);
     }
@@ -210,7 +214,8 @@
 
     if (s.on < 0) s.vy = Math.max(-P.maxFall, s.vy - g * dt);
     const prev = s.y;
-    s.x += (s.vx + (s.on < 0 ? windAt(z, s.t) : 0)) * dt;   // wind only pushes you while you're in the air
+    // wind only pushes you while you're in the air, and much less while crouching
+    s.x += (s.vx + (s.on < 0 ? windAt(z, s.t) * (s.crouch ? P.crouchWind : 1) : 0)) * dt;
     if (s.x < 0) { s.x = 0; s.vx = 0; } else if (s.x > WORLD_W - PW) { s.x = WORLD_W - PW; s.vx = 0; }
 
     if (s.on >= 0) {
