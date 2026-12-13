@@ -117,7 +117,7 @@
   // account's other devices drop their older climb too instead of bringing it back (visitor.js syncs the save).
   function fresh(loading) {
     s = newState();
-    parts = []; bannerZone = null; banner = 0; fellText = 0; cpText = 0; backText = 0; replica = null; ending = null;
+    parts = []; crouchOn = false; bannerZone = null; banner = 0; fellText = 0; cpText = 0; backText = 0; replica = null; ending = null;
     snapCamera();
     if (!loading) store.set('save', { v: SAVE_VERSION, at: Date.now(), s: null });
   }
@@ -178,7 +178,9 @@
   // Ctrl+A selects everything). Ctrl+W still closes the tab in most browsers, which no page can stop: jump with
   // Space or the up arrow while crouching.
   const JUMP = { Space: 1, ArrowUp: 1, KeyW: 1 }, CROUCH = 'ControlLeft';
-  const GAME_KEY = { ...JUMP, ArrowLeft: 1, ArrowRight: 1, ArrowDown: 1, KeyA: 1, KeyD: 1, [CROUCH]: 1 };
+  // C switches crouch on and off instead of holding it (crouchOn), for long crouches through the wind.
+  const GAME_KEY = { ...JUMP, ArrowLeft: 1, ArrowRight: 1, ArrowDown: 1, KeyA: 1, KeyD: 1, KeyC: 1, [CROUCH]: 1 };
+  let crouchOn = false;
   addEventListener('keydown', e => {
     const k = e.code;
     if (JUMP[k] || k === 'ArrowLeft' || k === 'ArrowRight' || k === 'ArrowDown' || k === CROUCH || (e.ctrlKey && GAME_KEY[k])) e.preventDefault();
@@ -208,6 +210,7 @@
       return;
     }
     keys[k] = true;
+    if (k === 'KeyC') crouchOn = !crouchOn;
     if (JUMP[k]) jumpLatch = true;
     if (k === 'Escape' || k === 'KeyP') { paused = true; confirmReset = false; save(); }
   });
@@ -348,7 +351,7 @@
     const left = keys.ArrowLeft || keys.KeyA || touching('left') || volLeft;
     const right = keys.ArrowRight || keys.KeyD || touching('right') || volRight;
     const held = keys.Space || keys.ArrowUp || keys.KeyW || touching('jump');
-    const crouch = keys[CROUCH] || touching('crouch');
+    const crouch = keys[CROUCH] || crouchOn || touching('crouch');
     // flying: off whatever you stand on and rising, as long as jump is held; gravity takes over again when you let go
     if (!touching('jump')) jumpPending = false;
     if (FLY && held) { flyHold += STEP; s.on = -1; s.vy = flySpeed(); s.cuttable = false; s.coyote = 0; s.buffer = 0; jumpLatch = false; jumpPending = false; }
@@ -652,7 +655,7 @@
       text('ELSE TO JUMP. BACK PAUSES.', ox + 8, y - 16 - 8 * ui, C.white, ui);
     } else {
       text('ARROWS OR A D TO MOVE', ox + 8, y - 38, C.white);
-      text('LEFT CTRL TO CROUCH', ox + 8, y - 30, C.white);
+      text('HOLD LEFT CTRL OR TAP C TO CROUCH', ox + 8, y - 30, C.white);
       text('SPACE OR W TO JUMP', ox + 8, y - 22, C.white);
       text('ESC PAUSE  M SOUND  F FULLSCREEN', ox + 8, y - 14, C.white);
     }
