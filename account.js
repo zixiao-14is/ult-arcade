@@ -303,6 +303,8 @@
     if (!V.online) return;
     V.hooks.ban = b => { showBan(b); button(); };
     V.hooks.changed = button;
+    // the admin deleted this ID or account: back to a guest with no ID (the corner and button update by themselves)
+    V.hooks.gone = () => { close(); showBan(null); };
     // a guest: ask once per visit, once the loading screen is over. Logged in (an account or the admin): never.
     const loggedIn = () => V.isAdmin() || !!(V.me() || {}).name;
     V.hooks.ready = () => {

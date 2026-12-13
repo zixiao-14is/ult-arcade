@@ -111,11 +111,13 @@
   // the 50 km tower has its own best time; onlyup:bestTime was the old 1.7 km tower's
   let bestTime = store.get('best50', 0), muted = store.get('muted', false);
 
-  function fresh() {
+  // A climb started again (or finished) leaves a save with no climb in it (s: null), stamped with the time, so an
+  // account's other devices drop their older climb too instead of bringing it back (visitor.js syncs the save).
+  function fresh(loading) {
     s = newState();
     parts = []; bannerZone = null; banner = 0; fellText = 0; cpText = 0; backText = 0; replica = null; ending = null;
     snapCamera();
-    store.del('save');
+    if (!loading) store.set('save', { v: SAVE_VERSION, at: Date.now(), s: null });
   }
   function load() {
     const sv = store.get('save', null);
@@ -123,7 +125,7 @@
       s = sv.s; s.cr = {}; if (!(s.cp >= 0)) s.cp = -1;   // a climb saved before checkpoints existed
       snapCamera(); bannerZone = zoneAt(LEVEL, s.y);
     }
-    else fresh();
+    else fresh(true);   // nothing saved yet: a new climb, but nothing to tell the other devices
   }
   // with touch buttons on screen, lift the whole view above them so they never cover the player
   function padBottom() { return touchUI ? Math.ceil((innerHeight - buttons().left.y + 4) / scale) : 0; }
@@ -148,7 +150,8 @@
     cam = Math.round(camF);
   }
   // This saves exactly where you are, even mid-fall, so reloading can't undo a fall (a checkpoint still catches it).
-  function save() { if (s && !s.won) store.set('save', { v: SAVE_VERSION, s }); }
+  // at: when, so the newest climb wins between an account's devices
+  function save() { if (s && !s.won) store.set('save', { v: SAVE_VERSION, at: Date.now(), s }); }
 
   // ---------- sound ----------
   let ac = null;
@@ -365,7 +368,7 @@
   let cpLast = -1;
   function win() {
     if (!FLY && (!bestTime || s.t < bestTime)) { bestTime = s.t; store.set('best50', bestTime); }
-    store.del('save');
+    store.set('save', { v: SAVE_VERSION, at: Date.now(), s: null });
     ending = { t: 0, x: s.x, y: s.y, credits: false };
     beep(55, 4.5, 40, 0.06);
   }

@@ -469,7 +469,11 @@ It then opens from the home screen full screen with the ULT Arcade icon, and wor
 
 ## Visitors, accounts, stats and /admin
 
-A browser (or the Android app) gets the next **visitor number** from the server the first time it needs one, kept on that device: its **ULT ID**. That's when the player picks **Continue as guest** or **Sign up**, or opens a game, not just by opening the arcade, so logging in to an account (or as the admin) on a new device never leaves an unused number behind. It shows as small gradient text in the bottom-right corner, on the arcade and inside every game, as `ULT #000042` (or the username, or `ADMIN`). The arcade then sends that visitor's stats: device type (computer, phone/tablet or Android app), visits, time played and opens per game, Pulse Runner bests and attempts per level, Snake best and top 10, Only Up best time, Pebble Solitaire best, and whether cheats are on. It sends them on load, when a game closes, every minute while a game is open, and when the tab is hidden. It also checks in every 30 seconds while the arcade is open (and when a game opens or closes), which is how `/admin` knows who is on the site right now. No email or IP address is stored. Snake's top 10 does include whatever names players typed for it.
+A browser (or the Android app) gets the next **visitor number** from the server the first time it needs one, kept on that device: its **ULT ID**. That's when the player picks **Continue as guest** or **Sign up**, or opens a game, not just by opening the arcade, so logging in to an account (or as the admin) on a new device never leaves an unused number behind. It shows as small gradient text in the bottom-right corner, on the arcade and inside every game, as `ULT #000042` (or the username, or `ADMIN`). The arcade then sends that visitor's stats: device type (computer, phone/tablet or Android app), visits, time played and opens per game, Pulse Runner bests and attempts per level, Snake best and top 10, Only Up best time, Pebble Solitaire best, and whether cheats are on. It sends them on load, when a game closes, while a game is open (every 10 seconds for an account, every minute for a guest), and when the tab or app is hidden. It also checks in every 30 seconds while the arcade is open (and when a game opens or closes), which is how `/admin` knows who is on the site right now. No email or IP address is stored. Snake's top 10 does include whatever names players typed for it.
+
+### Syncing an account between devices
+
+An account's progress follows it to every device it's logged in on: best scores, attempts, time played, Snake's top 10, and **Only Up's climb** (where you are on the tower). Every save goes to the server, which merges it with what the account's other devices saved (the best of each score; for the climb, the newest one wins) and sends the merged set straight back. A device saves and fetches when the arcade loads, when it comes back on screen, **just before a game opens** (it waits at most 1.5 seconds, so a game starts from what you did on the other device), every 10 seconds while a game is open, and when a game closes. Each check-in also says when the account was last saved, so a device that's sitting on the arcade fetches within 30 seconds of the other device saving. Starting Only Up again (`R` twice) or finishing it counts as the newest climb too, so an old climb from another device doesn't come back.
 
 ### Accounts
 
@@ -495,8 +499,11 @@ Until a player is logged in, the window also opens by itself once per visit. Log
 **`/admin`** (for example https://ult-arcade.vercel.app/admin) logs in as `admin` and shows:
 
 - **Live now**: everyone with the arcade open, what device they're on and what they're playing (or "on the arcade menu"). It refreshes every 15 seconds.
-- **Visitors and accounts**: every player with their stats, username (or "guest"), and ban. Click a player for everything they sent, or a column title to sort.
-- **Cheats** for this browser only (they're saved on the device, not the server). A game with a cheat on shows **CHEATS ON** and saves no best scores:
+- **Visitors and accounts**: every player with their stats, username (or "guest"), and ban. Click a player for everything they sent, or a column title to sort. Every player has three buttons:
+  - **Ban** (see [Bans](#bans)).
+  - **Cheats**: switch the cheats below on for that player, on every device they play on. Their arcade picks them up at its next check-in (within 30 seconds) and uses them from the next game they open; **All off** takes them away again. The Cheats column shows what their device reports and, under "given", what you switched on.
+  - **Delete**: removes that guest ID or account for good. Unlike a ban, nothing is shown to them and they can keep playing: their record, scores, Tic-Tac-Toe rating, ban and cheats are deleted, an account's username and password stop working (the name is free again), and the number is never handed out again. Their device notices at its next check-in, forgets the ID (and logs out of the account), and carries on as a new guest, with a new number the next time it needs one.
+- **Cheats (this device only)**: the same cheats for the browser you're using, saved on the device, not the server. A game with a cheat on shows **CHEATS ON** and saves no best scores:
 
 | Game | Cheat |
 | --- | --- |
@@ -526,14 +533,16 @@ The server part is a few Vercel functions in `api/` (Node, no packages):
 | File | What it does |
 | --- | --- |
 | `api/visit.js` | `POST {token}`: gives a new browser the next number and a secret token, or counts a returning visit; says the username and any ban. With `ping: true`: "still here" for the live list (kept 75 s) |
-| `api/stats.js` | `POST {token, stats}`: saves that visitor's latest stats (for an account, the best of the saved and the sent) |
+| `api/stats.js` | `POST {token, stats}`: saves that visitor's latest stats (for an account, the best of the saved and the sent, and the merged set comes back). `pull: true` only fetches |
 | `api/account.js` | `POST {do: 'register' / 'login' / 'logout'}`: accounts (see [Accounts](#accounts)) |
 | `api/admin/ban.js` | `POST {id, kind: 'temp' / 'perm' / 'none', hours, reason}`: bans and unbans, admin only |
+| `api/admin/cheats.js` | `POST {id, cheats}`: switches cheats on or off for one player, admin only |
+| `api/admin/delete.js` | `POST {id}`: deletes a guest ID or an account for good, admin only |
 | `api/admin/login.js` / `logout.js` | Checks the username and password, then sets or clears a signed admin cookie (12 hours, HttpOnly). At most 10 tries per 15 minutes from one place. |
 | `api/admin/visitors.js` | Every visitor record with its Elo, ban and live status, for the admin page only |
 | `api/_lib.js` | Database calls, the admin cookie, request limits, password hashing, bans |
 
-In the database: `ult:v:<id>` is a visitor (with `name` once it's an account), `ult:user:<name>` an account (id, salted hash), `ult:tok:<hash>` a device's secret token, `ult:ban:<id>` a ban and `ult:seen:<id>` a live check-in.
+In the database: `ult:v:<id>` is a visitor (with `name` once it's an account), `ult:user:<name>` an account (id, salted hash), `ult:tok:<hash>` a device's secret token, `ult:ban:<id>` a ban, `ult:seen:<id>` a live check-in, `ult:cheats:<id>` the cheats the admin gave that player, and `ult:gone:<id>` a number the admin deleted (its tokens no longer count).
 
 `visitor.js` (ULT ID, stats, check-ins), `account.js` (the account window and the ban screen) and `ult-shared.js` (username rules, merging stats) are the browser side, and `admin/index.html` is the admin page. The Android app sends its stats to the website too.
 

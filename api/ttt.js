@@ -26,7 +26,7 @@
 //   ttt:active:<id>     the game that visitor is playing
 //   ttt:elo:<id>        that visitor's rating and record { elo, games, w, d, l }
 const crypto = require('crypto');
-const { redis, sha, body, send, banOf } = require('./_lib');
+const { redis, sha, body, send, banOf, tokenId } = require('./_lib');
 
 const CLOCK = +process.env.TTT_CLOCK_MS || 3 * 60e3;   // each player's time for the whole game (tests shorten these)
 const FIRST = +process.env.TTT_FIRST_MS || 30e3;       // time for each side's first move before the game is aborted
@@ -45,7 +45,7 @@ const expected = (r, opp) => 1 / (1 + Math.pow(10, (opp - r) / 400));
 // the visitor number a token belongs to
 async function who(token) {
   if (typeof token !== 'string' || !/^[\w-]{20,80}$/.test(token)) fail(401, 'No visitor token.');
-  const [id] = await redis(['GET', 'ult:tok:' + sha(token)]);
+  const t = await tokenId(token), id = t && t.id;   // a number the admin deleted counts as unknown
   if (!id) fail(401, 'Unknown visitor.');
   if (await banOf(id)) fail(403, 'You are banned.');
   return +id;

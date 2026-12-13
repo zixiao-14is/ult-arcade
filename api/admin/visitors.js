@@ -1,6 +1,7 @@
 // GET /api/admin/visitors  ->  { visitors: [...] }   (admin only)
 // Every visitor record, newest visitor number first. Each also has, when there is one: ttt (online Tic-Tac-Toe
-// rating), ban ({ kind, until, reason }) and live (on the site right now: { t, game, device }).
+// rating), ban ({ kind, until, reason }), live (on the site right now: { t, game, device }) and given (the cheats the
+// admin switched on for them, /api/admin/cheats). Deleted numbers have no record, so they don't show.
 const { redis, send, isAdmin, adminReady, banFrom } = require('../_lib');
 
 module.exports = async (req, res) => {
@@ -14,7 +15,7 @@ module.exports = async (req, res) => {
       const keys = [];
       for (let id = from; id > Math.max(0, from - 500); id--) keys.push('ult:v:' + id);
       const other = what => ['MGET', ...keys.map(k => k.replace('ult:v:', what))];
-      const [rows, elos, bans, seen] = await redis(['MGET', ...keys], other('ttt:elo:'), other('ult:ban:'), other('ult:seen:'));
+      const [rows, elos, bans, seen, given] = await redis(['MGET', ...keys], other('ttt:elo:'), other('ult:ban:'), other('ult:seen:'), other('ult:cheats:'));
       rows.forEach((r, i) => {
         if (!r) return;
         const v = JSON.parse(r);
@@ -22,6 +23,7 @@ module.exports = async (req, res) => {
         const ban = banFrom(bans[i]);
         if (ban) v.ban = ban;
         if (seen[i]) v.live = JSON.parse(seen[i]);
+        if (given[i]) v.given = JSON.parse(given[i]);
         visitors.push(v);
       });
     }

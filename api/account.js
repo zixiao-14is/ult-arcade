@@ -14,7 +14,7 @@
 //
 // A banned account gets 403 { error, ban } instead. Usernames are checked by ult-shared.js (no spaces, no bad words)
 // and are unique however they're capitalised. Passwords: 6 to 72 characters, stored only as a scrypt hash.
-const { redis, sha, body, send, cors, tooMany, newPassword, passwordOk, validToken, newToken, banOf, checkLogin, adminReady, sessionCookie } = require('./_lib');
+const { redis, sha, body, send, cors, tooMany, newPassword, passwordOk, validToken, newToken, banOf, checkLogin, adminReady, sessionCookie, tokenId } = require('./_lib');
 const { checkName } = require('../ult-shared.js');
 
 const fail = (status, message, extra) => { throw Object.assign(new Error(message), { status, extra }); };
@@ -26,7 +26,7 @@ async function register(req, b) {
   if (!validToken(b.token)) fail(400, 'Open the arcade first, then sign up.');
   const problem = checkName(b.name) || passProblem(b.pass);
   if (problem) fail(400, problem);
-  const [id] = await redis(['GET', 'ult:tok:' + sha(b.token)]);
+  const t = await tokenId(b.token), id = t && t.id;
   if (!id) fail(404, 'This device has no ULT ID yet. Reload the page and try again.');
   const ban = await banOf(id);
   if (ban) fail(403, 'You are banned.', { ban });

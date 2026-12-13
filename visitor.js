@@ -16,7 +16,7 @@
   let me = get('ult:visitor') || null;   // { id, token, name }: token proves to the server which number is ours
   let admin = !!get('ult:admin');        // logged in as the admin on this device (until LOG OUT); makes no ULT ID
   let mark = null, open = null, lastSent = 0, inGame = false;
-  const hooks = { ban() {}, ready() {}, changed() {} };   // set by account.js
+  const hooks = { ban() {}, ready() {}, changed() {}, gone() {} };   // set by account.js
 
   const label = () => admin ? 'ADMIN' : me && me.name ? me.name : me && me.id ? 'ULT #' + String(me.id).padStart(6, '0') : '';
   // small gradient text, no box; a soft shadow keeps it readable on light and dark screens
@@ -43,7 +43,8 @@
       play: get('ult:play') || {},   // per game: how often opened and seconds played
       pulse: { best: get('pulse:best') || [], practice: get('pulse:bestP') || [], tries: get('pulse:tries') || [] },
       snake: { best: get('snake:best') || 0, leaderboard: (get('snake:leaderboard') || []).slice(0, 10) },
-      onlyup: { bestTime: get('onlyup:bestTime') || 0, best50: get('onlyup:best50') || 0, climbing: !!get('onlyup:save') },
+      // save: Only Up's climb (where you are on the tower), so an account carries on from there on its other devices
+      onlyup: { bestTime: get('onlyup:bestTime') || 0, best50: get('onlyup:best50') || 0, climbing: !!(get('onlyup:save') || {}).s, save: get('onlyup:save') || null },
       pebble: { best: get('pebble:best') || null },
       cheats: get('ult:cheats') || null,
     };
@@ -56,6 +57,9 @@
     if (s.snake) { set('snake:best', s.snake.best || 0); set('snake:leaderboard', s.snake.leaderboard || []); }
     if (s.onlyup && s.onlyup.bestTime) set('onlyup:bestTime', s.onlyup.bestTime);
     if (s.onlyup && s.onlyup.best50) set('onlyup:best50', s.onlyup.best50);
+    // a newer climb from another device (never an older one: the merge keeps the newest)
+    const sv = s.onlyup && s.onlyup.save, mine = get('onlyup:save');
+    if (sv && sv.at && (!mine || !(mine.at >= sv.at))) set('onlyup:save', sv);
     if (s.pebble && s.pebble.best) set('pebble:best', s.pebble.best);
   }
   const device = () => root.Capacitor ? 'android app' : matchMedia('(pointer: coarse)').matches ? 'phone/tablet' : 'computer';
@@ -68,18 +72,52 @@
       .then(async r => ({ status: r.status, data: await r.json().catch(() => ({})) }))
       .catch(() => ({ status: 0, data: { error: 'No connection to the server.' } }));
   }
-  function send(force, beacon) {
-    if (!ONLINE || !me || !me.token) return;
-    const now = Date.now();
-    if (!force && now - lastSent < 20000) return;
-    lastSent = now;
-    post('/api/stats', { token: me.token, stats: collect() }, beacon);
+  // Saving and syncing. For an account the server merges what's sent with what its other devices saved and sends
+  // the merged set straight back, so one request both saves this device's progress and brings the others' here.
+  let lastSaved = 0;   // the server's time of the last save we know about; a check-in with a newer one means: fetch
+  function applyStats(r) {
+    if (!r || r.status !== 200) { if (r && r.status === 410) gone(); return; }
+    if (r.data.saved) lastSaved = Math.max(lastSaved, r.data.saved);
+    if (r.data.stats && me && me.name) restore(U().mergeStats(r.data.stats, collect()));
   }
-  // "still here", and what's being played: for the admin page's live list. The answer says if we've been banned.
+  const U = () => root.UltShared;
+  function send(force, beacon) {
+    if (!ONLINE || !me || !me.token || !me.id) return;
+    const now = Date.now();
+    if (!force && now - lastSent < (me.name ? 10000 : 60000)) return;   // an account saves often, so its devices stay in step
+    lastSent = now;
+    const p = post('/api/stats', { token: me.token, stats: collect() }, beacon);
+    if (!beacon) return p.then(applyStats);
+  }
+  // fetch an account's progress now (before a game opens), but never wait longer than `wait` ms for it
+  function syncNow(wait) {
+    if (!ONLINE || !me || !me.name || !me.token) return Promise.resolve();
+    return Promise.race([send(true) || Promise.resolve(), new Promise(r => setTimeout(r, wait))]);
+  }
+  // "still here", and what's being played: for the admin page's live list. The answer says if we've been banned,
+  // what cheats the admin gave us, and when the account was last saved (from another device: time to fetch).
   async function ping() {
     if (!ONLINE || !me || !me.token || document.visibilityState !== 'visible') return;
     const r = await post('/api/visit', { token: me.token, ping: true, game: open ? open.id : null, device: device() });
-    if (r && r.status === 200) hooks.ban(r.data.ban || null);
+    if (r && r.status === 410) return gone();
+    if (!r || r.status !== 200) return;
+    hooks.ban(r.data.ban || null);
+    giveCheats(r.data.cheats);
+    if (me && me.name && r.data.saved > lastSaved) send(true);
+  }
+  // Cheats the admin switched on for this player (/admin). They're written where the games read them; marked as the
+  // admin's, so switching them off there takes them off here, while cheats set on this device itself stay.
+  function giveCheats(c) {
+    if (c && typeof c === 'object') { set('ult:cheats', c); set('ult:cheatsBy', 'admin'); }
+    else if (get('ult:cheatsBy')) { try { localStorage.removeItem('ult:cheats'); localStorage.removeItem('ult:cheatsBy'); } catch {} }
+  }
+  // the admin deleted this ULT ID (or account): forget it. The device carries on as a new guest, with no ID until it needs one.
+  function gone() {
+    me = null; lastSaved = 0;
+    try { localStorage.removeItem('ult:visitor'); localStorage.removeItem('ult:guest'); } catch {}
+    giveCheats(null);
+    watermark();
+    hooks.gone();
   }
 
   // time played: counted while a game is open
@@ -114,9 +152,11 @@
   async function visit() {
     if (!me || !me.token) { const t = newToken(); if (t) { me = { token: t }; set('ult:visitor', me); } }
     const r = await post('/api/visit', { token: me && me.token, device: device() });
+    if (r && r.status === 410) { gone(); return { gone: true }; }
     if (r && r.status === 200 && r.data.id && r.data.token) {
       me = { id: r.data.id, token: r.data.token, name: r.data.name || null };
       set('ult:visitor', me); watermark();
+      giveCheats(r.data.cheats);
       return r.data;
     }
     return null;
@@ -127,32 +167,35 @@
   function ensure() {
     if (me && me.id && me.token) return Promise.resolve(me);
     if (!ONLINE) return Promise.resolve(null);
-    return making || (making = visit().then(r => {
+    return making || (making = (async () => {
+      let r = await visit();
+      if (r && r.gone) r = await visit();   // that ID was deleted: a new one
       making = null;
       if (r) { hooks.ban(r.ban || null); if (!r.ban) send(true); }
       return r ? me : null;
-    }));
+    })());
   }
 
   async function start() {
     watermark();
     if (!ONLINE) return;
     // a device that already has an ID (or a token still waiting for one) checks in; a new device waits until it needs one
-    if (me && me.token) {
-      const r = await visit();
-      if (r) { hooks.ban(r.ban || null); if (!r.ban) { send(true); hooks.ready(me); } }
-    } else hooks.ready(null);
+    let r = null;
+    if (me && me.token) r = await visit();
+    if (r && !r.gone) { hooks.ban(r.ban || null); if (!r.ban) { send(true); hooks.ready(me); } }
+    else if (!me) hooks.ready(null);
+    // back to this tab or app: fetch what the account's other devices saved meanwhile; leaving it: save
     addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') { addTime(); send(true, true); } else ping();
+      if (document.visibilityState === 'hidden') { addTime(); send(true, true); } else { ping(); send(true); }
     });
-    setInterval(() => { if (open) { addTime(); send(false); } }, 60000);
+    setInterval(() => { if (open) { addTime(); send(false); } }, 10000);   // while playing: an account every 10 s, a guest every minute
     setInterval(ping, 30000);
     ping();
   }
 
   // for account.js: who we are, and switching to another identity (an account after logging in, or back to the guest)
   function switchTo(next) {
-    me = next;
+    me = next; lastSaved = 0;
     if (me) set('ult:visitor', me); else { try { localStorage.removeItem('ult:visitor'); } catch {} }
     watermark();
   }
@@ -163,6 +206,6 @@
     watermark();
   }
 
-  root.Visitor = { start, opened, closed, hooks, collect, restore, post, send, visit, ensure, switchTo, setAdmin,
+  root.Visitor = { start, opened, closed, hooks, collect, restore, post, send, syncNow, visit, ensure, switchTo, setAdmin,
     me: () => me, isAdmin: () => admin, inGame: () => inGame, online: ONLINE };
 })(window);

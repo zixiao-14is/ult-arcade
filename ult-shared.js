@@ -99,12 +99,18 @@
     const t50 = [num(oa.best50), num(ob.best50)].filter(x => x > 0);
     const rank = r => (r && typeof r === 'object' ? num(r.left) * 2 - (r.perfect ? 1 : 0) : Infinity);
     const pebA = (a.pebble || {}).best || null, pebB = (b.pebble || {}).best || null;
+    // Only Up's climb: where you are on the tower. The newest save wins, from whichever device; a save with no climb
+    // in it (s: null) means it was started again or finished there, so an older climb elsewhere doesn't come back.
+    const okSave = x => x && typeof x === 'object' && num(x.at) > 0 ? x : null;
+    const svA = okSave(oa.save), svB = okSave(ob.save);
+    const save = svA && svB ? (num(svB.at) >= num(svA.at) ? svB : svA) : svA || svB;
     return {
       device: b.device || a.device,
       play,
       pulse: { best: maxList(pa.best, pb.best), practice: maxList(pa.practice, pb.practice), tries: maxList(pa.tries, pb.tries) },
       snake: { best: Math.max(num(sa.best), num(sb.best)), leaderboard: board },
-      onlyup: { bestTime: times.length ? Math.min(...times) : 0, best50: t50.length ? Math.min(...t50) : 0, climbing: !!(ob.climbing || oa.climbing) },
+      onlyup: { bestTime: times.length ? Math.min(...times) : 0, best50: t50.length ? Math.min(...t50) : 0,
+        climbing: save ? !!save.s : !!(ob.climbing || oa.climbing), save },
       pebble: { best: rank(pebB) < rank(pebA) ? pebB : pebA },
       cheats: b.cheats !== undefined ? b.cheats : a.cheats || null,
     };

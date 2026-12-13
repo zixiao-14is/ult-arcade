@@ -9,6 +9,8 @@
 //                        visitor number: signing up keeps the number and its stats, and the name shows instead of it
 //   ult:ban:<number>     a ban: { kind: 'temp' | 'perm', until, reason, at }; a temporary one runs out by itself
 //   ult:seen:<number>    who is on the site right now: { t, game, device, name }, gone 75 s after the last ping
+//   ult:cheats:<number>  cheats the admin switched on for that player ({ god, fly, start, ... }); the arcade applies them
+//   ult:gone:<number>    that number was deleted by the admin: its tokens no longer count, and it never comes back
 // The admin password is the private Vercel setting ADMIN_PASSWORD (never in the code); the username is "admin"
 // unless ADMIN_USER says otherwise.
 const crypto = require('crypto');
@@ -200,5 +202,15 @@ function banFrom(raw) {
 }
 async function banOf(id) { const [raw] = await redis(['GET', 'ult:ban:' + id]); return banFrom(raw); }
 
+// The visitor number a token belongs to: { id } (a string), { gone: true } if the admin deleted that number, or
+// null for a token the server doesn't know.
+async function tokenId(token) {
+  if (!validToken(token)) return null;
+  const [id] = await redis(['GET', 'ult:tok:' + sha(token)]);
+  if (!id) return null;
+  const [gone] = await redis(['GET', 'ult:gone:' + id]);
+  return gone ? { gone: true } : { id };
+}
+
 module.exports = { redis, sha, body, send, cors, tooMany, sessionCookie, isAdmin, checkLogin, adminReady,
-  hashPass, newPassword, passwordOk, validToken, newToken, banFrom, banOf };
+  hashPass, newPassword, passwordOk, validToken, newToken, banFrom, banOf, tokenId };

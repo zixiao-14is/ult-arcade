@@ -60,12 +60,22 @@ const GAMES = [
 
 // Games run full screen in an iframe. A game sends postMessage('exit-game') to come back to the arcade.
 const frame = document.getElementById('game');
-let onGameClosed = null;
+let onGameClosed = null, opening = 0;
+// Load a page into the game frame without adding a step to the browser's history. The launcher adds one step of its
+// own when a game opens (so the phone's back gesture closes the game) and goes back over it when the game closes; a
+// step from the frame's own loading would come last instead, and going back would quietly load the game again in the
+// hidden frame. (file:// pages can't reach the frame's location, so there the plain way is used.)
+function frameTo(url) {
+  try { frame.contentWindow.location.replace(new URL(url, location.href).href); } catch { frame.src = url; }
+}
 function openGame(g, done) {
   onGameClosed = done;
   Visitor.opened(g.id);
   FpsCounter.gameOpen(true);   // the settings button is only on the arcade
-  frame.src = g.file;
+  // An account first fetches what its other devices saved (an Only Up climb, best scores), so the game starts from
+  // there. At most 1.5 s, and straight away for a guest or with no connection.
+  const ticket = ++opening;
+  Visitor.syncNow(1500).then(() => { if (ticket === opening && onGameClosed === done) frameTo(g.file); });
   frame.style.display = 'block';
   frame.onload = () => { try { frame.contentWindow.focus(); } catch {} };
   frame.focus();
@@ -74,7 +84,7 @@ function closeGame() {
   if (!onGameClosed) return;
   frame.style.display = 'none';
   frame.onload = null;
-  frame.src = 'about:blank';   // unload it so its music and timers stop
+  frameTo('about:blank');   // unload it so its music and timers stop
   try { window.AndroidVolumeKeys && AndroidVolumeKeys.setActive(false); } catch {}   // Android app: volume buttons back to volume
   Visitor.closed();
   FpsCounter.gameOpen(false);
