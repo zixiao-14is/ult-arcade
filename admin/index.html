@@ -46,6 +46,16 @@
   .hidden { display: none; }
   a.back { display: inline-block; margin: 0 0 14px; padding: 8px 14px; background: var(--edge); color: var(--text); border: 1px solid #44447a; text-decoration: none; }
   a.back:hover { background: #3a3a6e; }
+  .folders { display: flex; flex-wrap: wrap; gap: 14px; margin: 4px 0 8px; }
+  .folder { width: 150px; padding: 12px 8px 10px; text-align: center; border: 1px solid transparent; cursor: pointer; user-select: none; }
+  .folder:hover { background: #1c1c38; border-color: var(--edge); }
+  .folder:focus-visible { outline: 2px solid var(--acc); }
+  .folder.sel { background: #22224a; border-color: var(--acc); }
+  .folder svg { display: block; margin: 0 auto 8px; }
+  .folder b { display: block; color: var(--text); }
+  .folder .note { display: block; }
+  .crumbs { display: flex; align-items: center; gap: 10px; margin: 4px 0 12px; }
+  .crumbs b { color: var(--gold); }
   .games { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 24px; }
   dialog { background: var(--card); color: var(--text); border: 2px solid var(--edge); padding: 18px; width: min(420px, calc(100vw - 32px)); font: inherit; }
   dialog::backdrop { background: rgba(5, 5, 15, .75); }
@@ -92,7 +102,9 @@
       </div>
       <div class="err" id="dataErr" role="alert"></div>
       <div class="stats" id="summary"></div>
-      <div class="tablewrap"><table>
+      <div id="folders" class="folders" role="list"></div>
+      <div id="inFolder" class="crumbs hidden"><button id="up" class="small" type="button">← All folders</button> <b id="folderName"></b> <span class="note" id="folderCount"></span></div>
+      <div class="tablewrap" id="tableWrap"><table>
         <thead><tr>
           <th data-k="id">Player</th><th data-k="ban">Ban · cheats · delete</th><th data-k="device">Device</th><th data-k="first">First seen</th><th data-k="last">Last seen</th>
           <th data-k="visits">Visits</th><th data-k="time">Time played</th><th data-k="pulse">Pulse Runner best % (levels 1–7)</th>
@@ -100,7 +112,7 @@
         </tr></thead>
         <tbody id="rows"></tbody>
       </table></div>
-      <p class="note">A username means an account; the others are guests (ULT ID only). Click a row for everything they sent. Click a column title to sort.
+      <p class="note">Players are in three folders: <b>Ult arcade UUID</b> (guests, ULT ID only), <b>Users</b> (accounts) and <b>Admins</b>. Double-click a folder to open it. Click a row for everything they sent. Click a column title to sort.
         <b>Cheats</b> switches cheats on for that player on every device they play on (they get them within 30 seconds, from the next game they open).
         <b>Delete</b> removes the ULT ID or account for good: unlike a ban, they can keep playing, as a new guest.</p>
     </section>
@@ -197,6 +209,15 @@
   const LEVELS = ['Neon Drift', 'Skyline Steps', 'Static Bloom', 'Pulse Cascade', 'Overclock', 'Hyperdrive', 'Asian Mode'];
   const GAME = { pulserunner: 'Pulse Runner', snake: 'Snake', tictactoe: 'Tic-Tac-Toe', connect4: 'Connect 4', onlyup: 'Only Up', pebble: 'Pebble Solitaire' };
   let visitors = [], now = Date.now(), sortKey = 'last', sortDir = -1, openId = null, banId = null;
+  // The player list is in folders: guests (ULT ID only), accounts, and the admin. folder: the one open, or null for
+  // the folders themselves. Double-click (or Enter) opens one; ← All folders goes back.
+  const FOLDERS = [
+    { key: 'guests', name: 'Ult arcade UUID', of: v => !v.name && !v.admin, color: '#7fd7ff' },
+    { key: 'users', name: 'Users', of: v => !!v.name && !v.admin, color: '#ffd76a' },
+    { key: 'admins', name: 'Admins', of: v => !!v.admin, color: '#ff5ad1' },
+  ];
+  let folder = null;
+  const folderIcon = c => `<svg width="64" height="50" viewBox="0 0 64 50" aria-hidden="true"><path d="M2 8a4 4 0 0 1 4-4h18l6 6h28a4 4 0 0 1 4 4v4H2z" fill="${c}" opacity=".75"/><rect x="2" y="16" width="60" height="32" rx="4" fill="${c}"/></svg>`;
 
   const ago = t => {
     if (!t) return '–';
@@ -280,7 +301,22 @@
       ['Beat Asian Mode', visitors.filter(v => (((st(v).pulse || {}).best || [])[6] || 0) >= 100).length],
     ];
     $('summary').innerHTML = summary.map(([k, n]) => `<div class="stat"><b>${esc(n)}</b>${esc(k)}</div>`).join('');
-    const list = visitors.slice().sort((a, b) => { const x = SORT[sortKey](a), y = SORT[sortKey](b); return (x < y ? -1 : x > y ? 1 : 0) * sortDir; });
+    const open = FOLDERS.find(f => f.key === folder);
+    $('folders').classList.toggle('hidden', !!open);
+    $('inFolder').classList.toggle('hidden', !open);
+    $('tableWrap').classList.toggle('hidden', !open);
+    if (!open) {
+      $('folders').innerHTML = FOLDERS.map(f => {
+        const n = visitors.filter(f.of).length, live = visitors.filter(v => f.of(v) && isLive(v)).length;
+        return `<div class="folder" role="listitem" tabindex="0" data-folder="${f.key}" title="Double-click to open">${folderIcon(f.color)}<b>${esc(f.name)}</b>` +
+          `<span class="note">${n} ${n === 1 ? 'player' : 'players'}${live ? ` · <span class="on">${live} on now</span>` : ''}</span></div>`;
+      }).join('');
+      return;
+    }
+    $('folderName').textContent = open.name;
+    const inside = visitors.filter(open.of);
+    $('folderCount').textContent = inside.length + (inside.length === 1 ? ' player' : ' players');
+    const list = inside.sort((a, b) => { const x = SORT[sortKey](a), y = SORT[sortKey](b); return (x < y ? -1 : x > y ? 1 : 0) * sortDir; });
     $('rows').innerHTML = list.map(v => {
       const s = st(v), p = s.pulse || {}, best = p.best || [];
       const lv = LEVELS.map((name, i) => { const n = +best[i] || 0; return `<span class="lv${i === 6 ? ' asian' : ''}${n >= 100 ? ' full' : ''}" title="${esc(name)}">${n}</span>`; }).join(' ');
@@ -297,9 +333,24 @@
         `<td>${esc(clock((s.onlyup || {}).best50))}</td><td>${pb ? esc(pb.left + ' left' + (pb.perfect ? ' (perfect)' : '')) : '–'}</td><td>${cheatCell}</td></tr>`;
       const detail = openId === v.id ? `<tr><td colspan="14"><pre>${esc(JSON.stringify(v, (k, x) => (k === 'first' || k === 'last' || k === 't' || k === 'at' || k === 'until' || k === 'account') && x ? new Date(x).toISOString() : x, 2))}</pre></td></tr>` : '';
       return row + detail;
-    }).join('') || '<tr><td colspan="14" class="note">No visitors yet.</td></tr>';
+    }).join('') || '<tr><td colspan="14" class="note">This folder is empty.</td></tr>';
   }
 
+  // folders: a click selects, a double-click (or Enter) opens
+  const openFolder = key => { folder = key; openId = null; render(); $('up').focus(); };
+  $('folders').addEventListener('click', e => {
+    const f = e.target.closest('[data-folder]'); if (!f) return;
+    for (const x of $('folders').querySelectorAll('.folder')) x.classList.toggle('sel', x === f);
+  });
+  $('folders').addEventListener('dblclick', e => { const f = e.target.closest('[data-folder]'); if (f) openFolder(f.dataset.folder); });
+  $('folders').addEventListener('keydown', e => {
+    const f = e.target.closest('[data-folder]');
+    if (f && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openFolder(f.dataset.folder); }
+  });
+  $('up').addEventListener('click', () => {
+    const was = folder; folder = null; openId = null; render();
+    const f = $('folders').querySelector(`[data-folder="${was}"]`); if (f) { f.classList.add('sel'); f.focus(); }
+  });
   $('rows').addEventListener('click', e => {
     if (e.target.closest('button')) return;
     const tr = e.target.closest('tr.v'); if (!tr) return;
