@@ -15,7 +15,9 @@ const [version, notes] = process.argv.slice(2);
 const fail = m => { console.error(m); process.exit(1); };
 if (!/^\d+\.\d+$/.test(version || '')) fail('Usage: npm run release -- <version like 1.10> "<what\'s new>"');
 if (!notes) fail('Add a line about what\'s new, in quotes, after the version.');
-const run = (cmd, args, cwd = root) => execFileSync(cmd, args, { cwd, stdio: 'inherit', shell: process.platform === 'win32' });
+// git and gh get their arguments as they are (a path or text with spaces stays one argument); only npm needs a
+// shell on Windows (it's npm.cmd), and it's only given plain words
+const run = (cmd, args, cwd = root) => execFileSync(cmd, args, { cwd, stdio: 'inherit', shell: process.platform === 'win32' && cmd === 'npm' });
 const out = (cmd, args) => execFileSync(cmd, args, { cwd: root, encoding: 'utf8' }).trim();
 
 // the new version must be higher than the last release, or phones won't see it as an update
