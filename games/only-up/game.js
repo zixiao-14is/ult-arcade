@@ -178,7 +178,7 @@
   // Ctrl+A selects everything). Ctrl+W still closes the tab in most browsers, which no page can stop: jump with
   // Space or the up arrow while crouching.
   const JUMP = { Space: 1, ArrowUp: 1, KeyW: 1 }, CROUCH = 'ControlLeft';
-  // C switches crouch on and off instead of holding it (crouchOn), for long crouches through the wind.
+  // C (and the CROUCH button on a phone) switches crouch on and off instead of holding it (crouchOn).
   const GAME_KEY = { ...JUMP, ArrowLeft: 1, ArrowRight: 1, ArrowDown: 1, KeyA: 1, KeyD: 1, KeyC: 1, [CROUCH]: 1 };
   let crouchOn = false;
   addEventListener('keydown', e => {
@@ -277,6 +277,7 @@
       const z = touchZone(t.clientX, t.clientY);
       touches.set(t.identifier, z);
       if (z === 'jump') { jumpLatch = true; jumpPending = true; }
+      if (z === 'crouch') crouchOn = !crouchOn;   // tap CROUCH to crouch, tap again to stand
     }
   }, { passive: false });
   cv.addEventListener('touchmove', e => {
@@ -304,6 +305,7 @@
     const z = touchZone(e.clientX, e.clientY);
     touches.set('p' + e.pointerId, z);
     if (z === 'jump') { jumpLatch = true; jumpPending = true; }
+    if (z === 'crouch') crouchOn = !crouchOn;
   });
   cv.addEventListener('pointermove', e => {
     if (!ownPointer(e)) return;
@@ -351,7 +353,7 @@
     const left = keys.ArrowLeft || keys.KeyA || touching('left') || volLeft;
     const right = keys.ArrowRight || keys.KeyD || touching('right') || volRight;
     const held = keys.Space || keys.ArrowUp || keys.KeyW || touching('jump');
-    const crouch = keys[CROUCH] || crouchOn || touching('crouch');
+    const crouch = keys[CROUCH] || crouchOn;
     // flying: off whatever you stand on and rising, as long as jump is held; gravity takes over again when you let go
     if (!touching('jump')) jumpPending = false;
     if (FLY && held) { flyHold += STEP; s.on = -1; s.vy = flySpeed(); s.cuttable = false; s.coyote = 0; s.buffer = 0; jumpLatch = false; jumpPending = false; }
@@ -643,22 +645,10 @@
     }
   }
   function drawSigns() {
-    // the ground tells you everything: no menu, you just start climbing
+    // just the name over the ground: no menu and no instructions, you just start climbing
     const y = sy(0);
     if (y > VIEW_H + 120) return;
     text('ONLY UP', VIEW_W / 2, y - 92 - 40 * (ui - 1), C.white, 4, 'center');
-    text('NO CHECKPOINTS UNTIL ORBIT.', VIEW_W / 2, y - 58 - 30 * (ui - 1), C.white, ui, 'center');
-    if (TOUCH) {
-      text('HOLD THE ARROWS TO MOVE.', ox + 8, y - 16 - 32 * ui, C.white, ui);
-      text('HOLD CROUCH TO DUCK.', ox + 8, y - 16 - 24 * ui, C.white, ui);
-      text('TAP JUMP OR ANYWHERE', ox + 8, y - 16 - 16 * ui, C.white, ui);
-      text('ELSE TO JUMP. BACK PAUSES.', ox + 8, y - 16 - 8 * ui, C.white, ui);
-    } else {
-      text('ARROWS OR A D TO MOVE', ox + 8, y - 38, C.white);
-      text('HOLD LEFT CTRL OR TAP C TO CROUCH', ox + 8, y - 30, C.white);
-      text('SPACE OR W TO JUMP', ox + 8, y - 22, C.white);
-      text('ESC PAUSE  M SOUND  F FULLSCREEN', ox + 8, y - 14, C.white);
-    }
   }
   const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
   function drawHud(z) {
@@ -695,7 +685,7 @@
     };
     box(bt.left, touching('left'), '<');
     box(bt.right, touching('right'), '>');
-    box(bt.crouch, touching('crouch'), 'CROUCH');
+    box(bt.crouch, crouchOn, 'CROUCH');   // stays lit while crouch is switched on
     box(bt.jump, touching('jump'), 'JUMP');
   }
   function panel(h) {

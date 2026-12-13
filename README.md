@@ -282,13 +282,13 @@ The score (red wins, draws, yellow wins) is kept until you go back to the menu.
 
 ## Only Up
 
-The only point of the game is to go up. There's no menu and no difficulty setting: it loads straight onto the ground and you start climbing a 50 km tower of 11,723 platforms. There are no checkpoints for the first 1,300 m, so a missed jump drops you until something catches you, and you climb that part again. From Orbit on, every zone starts with a **checkpoint** (a beacon that turns green when you reach it): fall more than 6 m below your last one and you're put back on it.
+The only point of the game is to go up. There's no menu and no difficulty setting: it loads straight onto the ground, with only the name over it and no instructions, and you start climbing a 50 km tower of 11,723 platforms. There are no checkpoints for the first 1,300 m, so a missed jump drops you until something catches you, and you climb that part again. From Orbit on, every zone starts with a **checkpoint** (a beacon that turns green when you reach it): fall more than 6 m below your last one and you're put back on it.
 
 | Input | Action |
 | --- | --- |
 | `←` `→` or `A` `D`, or hold the on-screen arrow buttons | Move |
 | `Space`, `↑` or `W`, or tap the JUMP button or anywhere else on the screen | Jump (hold to go higher, tap for a short hop) |
-| Hold left `Ctrl` or the CROUCH button (left of JUMP), or press `C` to switch crouching on and off | Crouch: duck down and walk at 40% speed, for careful steps on small platforms. You can still jump from a crouch. Held in the air, you tuck in and the wind (the Storm, Mars, Jupiter, Neptune) pushes you only a quarter as hard. (`Ctrl`+`W` closes the tab in most browsers, so jump with `Space` or `↑` while crouching) |
+| Hold left `Ctrl`, or press `C` or tap the CROUCH button (left of JUMP, lit while on) to switch crouching on and off | Crouch: duck down and walk at 40% speed, for careful steps on small platforms. You can still jump from a crouch. In the air, you tuck in and the wind (the Storm, Mars, Jupiter, Neptune) pushes you only a quarter as hard. (`Ctrl`+`W` closes the tab in most browsers, so jump with `Space` or `↑` while crouching) |
 | `Esc` or `P` | Pause (`Esc` again goes back to the arcade) |
 | `R` twice, while paused | Start again from the ground |
 | `M` | Sound on or off |
