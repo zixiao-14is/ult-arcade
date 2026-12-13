@@ -174,16 +174,15 @@
   }
 
   // ---------- input ----------
-  // Left Ctrl crouches. While it's held, the game keys mustn't also work as browser shortcuts (Ctrl+D bookmarks,
-  // Ctrl+A selects everything). Ctrl+W still closes the tab in most browsers, which no page can stop: jump with
-  // Space or the up arrow while crouching.
-  const JUMP = { Space: 1, ArrowUp: 1, KeyW: 1 }, CROUCH = 'ControlLeft';
-  // C (and the CROUCH button on a phone) switches crouch on and off instead of holding it (crouchOn).
-  const GAME_KEY = { ...JUMP, ArrowLeft: 1, ArrowRight: 1, ArrowDown: 1, KeyA: 1, KeyD: 1, KeyC: 1, [CROUCH]: 1 };
+  // C crouches while held. Left Ctrl (and the CROUCH button on a phone) switches crouch on and off (crouchOn).
+  // While Ctrl is down the game keys mustn't also work as browser shortcuts (Ctrl+D bookmarks, Ctrl+A selects
+  // everything); Ctrl+W still closes the tab in most browsers, which no page can stop.
+  const JUMP = { Space: 1, ArrowUp: 1, KeyW: 1 }, CROUCH = 'KeyC', CROUCH_TOGGLE = 'ControlLeft';
+  const GAME_KEY = { ...JUMP, ArrowLeft: 1, ArrowRight: 1, ArrowDown: 1, KeyA: 1, KeyD: 1, [CROUCH]: 1, [CROUCH_TOGGLE]: 1 };
   let crouchOn = false;
   addEventListener('keydown', e => {
     const k = e.code;
-    if (JUMP[k] || k === 'ArrowLeft' || k === 'ArrowRight' || k === 'ArrowDown' || k === CROUCH || (e.ctrlKey && GAME_KEY[k])) e.preventDefault();
+    if (JUMP[k] || k === 'ArrowLeft' || k === 'ArrowRight' || k === 'ArrowDown' || k === CROUCH_TOGGLE || (e.ctrlKey && GAME_KEY[k])) e.preventDefault();
     if (e.repeat) return;
     if (e.ctrlKey && (k === 'KeyM' || k === 'KeyF')) return;   // Ctrl+F is the browser's find, not fullscreen
     if (k === 'KeyM') { muted = !muted; store.set('muted', muted); return; }
@@ -210,7 +209,7 @@
       return;
     }
     keys[k] = true;
-    if (k === 'KeyC') crouchOn = !crouchOn;
+    if (k === CROUCH_TOGGLE) crouchOn = !crouchOn;
     if (JUMP[k]) jumpLatch = true;
     if (k === 'Escape' || k === 'KeyP') { paused = true; confirmReset = false; save(); }
   });
@@ -225,7 +224,7 @@
   // Touch: the bottom-left corner moves (the arrow buttons show where), and a touch anywhere else jumps (a JUMP button
   // bottom-right shows where). Button rects are in CSS pixels. They sit clear of the screen edges, where Android's
   // back and home swipes start: a thumb there gets taken by the phone, and the button seems to stop working.
-  // CROUCH sits just left of JUMP, held down like the arrows.
+  // CROUCH sits just left of JUMP; a tap switches crouching on or off.
   function buttons() {
     const b = Math.round(Math.max(56, Math.min(88, Math.min(innerWidth, innerHeight) * 0.18)));
     const m = 22, y = innerHeight - 30 - b, jx = innerWidth - m - b * 1.3;

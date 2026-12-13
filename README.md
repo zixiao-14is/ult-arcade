@@ -288,7 +288,7 @@ The only point of the game is to go up. There's no menu and no difficulty settin
 | --- | --- |
 | `←` `→` or `A` `D`, or hold the on-screen arrow buttons | Move |
 | `Space`, `↑` or `W`, or tap the JUMP button or anywhere else on the screen | Jump (hold to go higher, tap for a short hop) |
-| Hold left `Ctrl`, or press `C` or tap the CROUCH button (left of JUMP, lit while on) to switch crouching on and off | Crouch: duck down and walk at 40% speed, for careful steps on small platforms. You can still jump from a crouch. In the air, you tuck in and the wind (the Storm, Mars, Jupiter, Neptune) pushes you only a quarter as hard. (`Ctrl`+`W` closes the tab in most browsers, so jump with `Space` or `↑` while crouching) |
+| Hold `C`, or press left `Ctrl` or tap the CROUCH button (left of JUMP, lit while on) to switch crouching on and off | Crouch: duck down and walk at 40% speed, for careful steps on small platforms. You can still jump from a crouch. In the air, you tuck in and the wind (the Storm, Mars, Jupiter, Neptune) pushes you only a quarter as hard. |
 | `Esc` or `P` | Pause (`Esc` again goes back to the arcade) |
 | `R` twice, while paused | Start again from the ground |
 | `M` | Sound on or off |
