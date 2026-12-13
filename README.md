@@ -336,13 +336,15 @@ After changing them, run:
 node games/only-up/pace.js
 ```
 
-It tries every jump on the route with the real physics and reports any that are impossible, then plays the whole game with simulated players who misjudge jumps and pause to look. It's a model of a player, not a real person, so treat its times as an estimate. Currently, over 12 runs each:
+It tries every jump on the route with the real physics and reports any that are impossible, then plays the whole game with simulated players who misjudge jumps and pause to look. It's a model of a player, not a real person, so treat its times as an estimate. `node games/only-up/pace.js` stops each run at 4 hours, which is shorter than the 50 km climb now takes; these numbers are from 3 runs each with an 80 hour limit (December 2026):
 
-| Simulated player | Median time | Falls |
-| --- | --- | --- |
-| Above average | 17 min | 8 |
-| Average | 29 min | 29 |
-| Below average | over 3 hours (5 of 12 runs didn't finish within the 4 hour limit) | 301 |
+| Simulated player | Finished | Time | Falls |
+| --- | --- | --- | --- |
+| Above average | 3 of 3 | about 9 h 30 m | about 440 |
+| Average | 2 of 3 | about 15 h 45 m | about 1,100 |
+| Below average | 0 of 3 | stuck in Jupiter after 80 h | about 10,000 |
+
+For the average player, the Earth zones (the Yard to Orbit) take about 45 minutes; Jupiter (about 2 h 45 m), Neptune (about 2 h) and the 17.5 km of Empty Space (about 3 h 20 m) take the longest. Below-average players get through Mars and then can't get through Jupiter. The simulated players never crouch, which cuts the wind. The third average run stopped making jumps in Orbit: the simulated player found no jump from the exact spot it stood on, which a real player would just step away from. A real casual player, with breaks, would likely need 20 to 30 hours or more.
 
 Falls are an average per run. The tool also lists each player's hardest jumps. Fix any jump far below the rest, because one jump that's too hard can take up more time than the rest of the climb put together.
 
